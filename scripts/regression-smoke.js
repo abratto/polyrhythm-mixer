@@ -1169,6 +1169,35 @@ async function run() {
             await page.locator('#stickyBarToggle').click();
             assert(await page.locator('#tempoSlider').isVisible() && await page.locator('#resetBtn').isVisible(),
                 'Opening Controls should expose settings and utility actions.');
+            const expandedUtilityLayout = await page.locator('#toolbarControls').evaluate(el => {
+                const controls = [...el.querySelectorAll('button, select, input[type="range"]')]
+                    .filter(control => control.getBoundingClientRect().width > 0);
+                return controls.map(control => {
+                    const rect = control.getBoundingClientRect();
+                    return {
+                        id: control.id || control.textContent.trim(),
+                        left: rect.left,
+                        right: rect.right,
+                        height: rect.height
+                    };
+                });
+            });
+            assert(expandedUtilityLayout.every(control =>
+                control.left >= 0 && control.right <= viewport.width + 1 && control.height >= 44),
+                'Expanded utility controls should fit the viewport with 44px touch targets.',
+                { viewport, expandedUtilityLayout });
+            await page.locator('#polyrhythmView > summary').click();
+            const visualizationModes = await page.locator('.viz-mode-toggle button').evaluateAll(buttons =>
+                buttons.map(button => {
+                    const rect = button.getBoundingClientRect();
+                    return { id: button.id, left: rect.left, right: rect.right, top: rect.top, height: rect.height };
+                }));
+            assert(visualizationModes.length === 9 && visualizationModes.every(mode =>
+                mode.left >= 0 && mode.right <= viewport.width + 1 && mode.height >= 44) &&
+                new Set(visualizationModes.map(mode => Math.round(mode.top))).size >= 3,
+                'All visualization modes should be visible as touch-friendly wrapped rows on phones and landscape screens.',
+                { viewport, visualizationModes });
+            await page.locator('#polyrhythmView > summary').click();
             await page.locator('#helpBtn').click();
             assert(await page.locator('#helpModal').isVisible(), 'Help should remain accessible from Controls.');
             await page.locator('#closeHelpModalBtn').click();

@@ -5422,4 +5422,70 @@
             .global-toolbar .toolbar-utilities button {
                 min-height: 44px;
             }
+            #helpBtn {
+                min-width: 0;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .viz-mode-toggle {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                width: calc(100% - 24px);
+                gap: 1px;
+                overflow: hidden;
+                background: #3a3a4c;
+            }
+            .viz-mode-btn {
+                min-width: 0;
+                min-height: 44px;
+                padding: 8px 6px;
+            }
+            .viz-mode-btn + .viz-mode-btn {
+                border-left: 0;
+            }
+            #vizInfoBtn {
+                width: 44px;
+                height: 44px;
+                min-width: 44px;
+                margin: 0 12px 8px;
+            }
+            .rail-all-toggle {
+                flex-wrap: wrap;
+            }
+            .rail-all-btn,
+            .add-voice-btn,
+            .theme-select {
+                min-height: 44px;
+            }
+            .step-btn,
+            .short-lane .step-btn {
+                min-height: 44px;
+                height: 44px;
+            }
+            input[type="range"].volume-fader,
+            .global-toolbar .toolbar-settings input[type="range"] {
+                min-height: 44px;
+                height: 44px;
+            }
+            .modal-actions button,
+            .saved-rhythm-actions button {
+                min-height: 44px;
+            }
+        }
+
+        @media (min-width: 600px) and (max-width: 720px) {
+            /* The taller 44px volume target centers rails two pixels lower when
+               expanded; keep the disclosure anchored to its tapped position. */
+            .sequencer-workspace #masterBeatControls.master-beat-rail:not(.rail-collapsed) .rail-toggle-btn,
+            .sequencer-workspace #masterGrid .lane-label-area:not(.rail-collapsed) .rail-toggle-btn,
+            .sequencer-workspace #groupingLanesContainer .lane-label-area:not(.rail-collapsed) .rail-toggle-btn {
+                transform: translateY(-2px);
+            }
+        }
+
+        @media (max-width: 599px) {
+            .sequencer-workspace #masterBeatControls.master-beat-rail:not(.rail-collapsed) {
+                gap: 3px;
+            }
         }
