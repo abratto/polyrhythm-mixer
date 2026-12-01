@@ -1275,11 +1275,10 @@ async function run() {
                     .locator('.step-btn[aria-pressed="true"]').count() === otherPatternBeforeClear,
                 'Compact Clear should clear only its voice pattern.');
             if (viewport.width <= 480) {
-                assert(await compactRail.locator('.pattern-group').isVisible() &&
-                    !(await compactRail.locator('.track-group').isVisible()) &&
-                    await compactRail.locator('[data-panel="pattern"]').getAttribute('aria-pressed') === 'true',
-                    'Narrow phones should start with Pattern selected and Timing hidden.');
-                await compactRail.locator('[data-panel="timing"]').click();
+                assert(!(await compactRail.locator('.pattern-group').isVisible()) &&
+                    await compactRail.locator('.track-group').isVisible() &&
+                    await compactRail.locator('[data-panel="timing"]').getAttribute('aria-pressed') === 'true',
+                    'Narrow phones should expose Timing when a grouping track opens.');
             }
             assert(await compactRail.locator('.track-group').isVisible(),
                 'Timing controls should be reachable after opening a compact track.');

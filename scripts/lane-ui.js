@@ -686,7 +686,12 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
             buttons.push(button);
             panelSwitch.appendChild(button);
         }
-        selectPanel(voice.controlPanel === 'timing' ? 'timing' : 'pattern');
+        const defaultPanel = lane.groupingOverlay && globalThis.matchMedia?.('(max-width: 480px)').matches
+            ? 'timing'
+            : 'pattern';
+        selectPanel(voice.controlPanel === 'timing' || (voice.controlPanel === undefined && defaultPanel === 'timing')
+            ? 'timing'
+            : 'pattern');
         labelArea.insertBefore(panelSwitch, patternGroup);
     }
     if (voiceIndex === 0 && lane._headerViewControls) {
