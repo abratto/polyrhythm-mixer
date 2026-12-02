@@ -1322,6 +1322,8 @@ async function run() {
             });
             assert(voiceLayout.instrumentWidth >= 70 && voiceLayout.instrumentWidth <= 141 && !voiceLayout.overflow,
                 'Expanded instrument selectors should stay compact without clipping controls.', { viewport, voiceLayout });
+            assert(await compactRail.locator('.lane-volume-label').isVisible(),
+                'Expanded grouping lanes should retain the Vol label beside the volume slider.', viewport);
             assert(voiceLayout.railHeight <= (viewport.width <= 480 ? 430 : 300),
                 'Expanded phone and landscape controls should conserve vertical space.', { viewport, voiceLayout });
             assert(voiceLayout.trackSettingsSeparate && voiceLayout.clearInHeader,

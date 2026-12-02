@@ -4875,9 +4875,6 @@
                 width: 100%;
                 gap: 4px;
             }
-            .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .lane-volume-label {
-                display: none;
-            }
             .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .volume-fader {
                 min-width: 140px;
                 width: 0;
