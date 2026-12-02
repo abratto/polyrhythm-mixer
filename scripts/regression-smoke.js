@@ -1274,41 +1274,32 @@ async function run() {
                 await page.locator('#groupingLanesContainer .grouping-lane-row').nth(1)
                     .locator('.step-btn[aria-pressed="true"]').count() === otherPatternBeforeClear,
                 'Compact Clear should clear only its voice pattern.');
+            assert(await compactRail.locator('.pattern-group').isVisible() &&
+                await compactRail.locator('.track-group').isVisible() &&
+                await compactRail.locator('.voice-panel-switch').count() === 0,
+                'Pattern and Timing controls should render together at every width.');
             if (viewport.width <= 480) {
-                assert(!(await compactRail.locator('.pattern-group').isVisible()) &&
-                    await compactRail.locator('.track-group').isVisible() &&
-                    await compactRail.locator('[data-panel="timing"]').getAttribute('aria-pressed') === 'true',
-                    'Narrow phones should expose Timing when a grouping track opens.');
-            }
-            assert(await compactRail.locator('.track-group').isVisible(),
-                'Timing controls should be reachable after opening a compact track.');
-            if (viewport.width <= 480) {
-                assert(!(await compactRail.locator('.pattern-group').isVisible()) &&
-                    await compactRail.locator('[data-panel="timing"]').getAttribute('aria-pressed') === 'true',
-                    'Selecting Timing should hide Pattern and expose the selected state.');
                 await compactRail.locator('.grouping-count-select').selectOption('4');
                 await page.waitForTimeout(160);
-                assert(await compactRail.locator('[data-panel="timing"]').getAttribute('aria-pressed') === 'true' &&
-                    await compactRail.locator('.grouping-count-select').inputValue() === '4',
-                    'The selected editing section and timing setting should survive a lane rebuild.');
-                await compactRail.locator('.rail-toggle-btn').click();
-                await compactRail.locator('.rail-toggle-btn').click();
-                assert(await compactRail.locator('.track-group').isVisible(),
-                    'Reopening a lane should retain the selected editing section.');
-                await compactRail.locator('[data-panel="pattern"]').click();
-                await compactRail.locator('.voice-edit-controls button').first().click();
-                await compactRail.locator('[data-panel="timing"]').click();
                 assert(await compactRail.locator('.grouping-count-select').inputValue() === '4',
-                    'Editing a pattern and switching sections should retain the timing settings.');
+                    'Timing settings should survive a lane rebuild.');
+                await compactRail.locator('.rail-toggle-btn').click();
+                await compactRail.locator('.rail-toggle-btn').click();
+                assert(await compactRail.locator('.pattern-group').isVisible() &&
+                    await compactRail.locator('.track-group').isVisible(),
+                    'Reopening a lane should show both editing groups.');
+                await compactRail.locator('.voice-edit-controls button').first().click();
+                assert(await compactRail.locator('.grouping-count-select').inputValue() === '4',
+                    'Editing a pattern should retain the timing settings.');
                 await page.setViewportSize({ width: 768, height: 900 });
                 assert(await compactRail.locator('.pattern-group').isVisible() &&
                     await compactRail.locator('.track-group').isVisible() &&
-                    !(await compactRail.locator('.voice-panel-switch').isVisible()),
-                    'Wider screens should show both editing sections without redundant section buttons.');
+                    await compactRail.locator('.voice-panel-switch').count() === 0,
+                    'Wider screens should show both editing sections.');
                 await page.setViewportSize(viewport);
                 assert(await compactRail.locator('.track-group').isVisible() &&
-                    !(await compactRail.locator('.pattern-group').isVisible()),
-                    'Returning to a narrow phone should retain the selected editing section.');
+                    await compactRail.locator('.pattern-group').isVisible(),
+                    'Returning to a narrow phone should keep both editing sections visible.');
             }
             assert(await compactRail.locator('.voice-instrument-select').inputValue() === 'snare',
                 'The instrument chosen from a compact rail should remain selected when expanded.');
@@ -1331,14 +1322,13 @@ async function run() {
             });
             assert(voiceLayout.instrumentWidth >= 70 && voiceLayout.instrumentWidth <= 141 && !voiceLayout.overflow,
                 'Expanded instrument selectors should stay compact without clipping controls.', { viewport, voiceLayout });
-            assert(voiceLayout.railHeight <= (viewport.width <= 480 ? 350 : 300),
+            assert(voiceLayout.railHeight <= (viewport.width <= 480 ? 430 : 300),
                 'Expanded phone and landscape controls should conserve vertical space.', { viewport, voiceLayout });
             assert(voiceLayout.trackSettingsSeparate && voiceLayout.clearInHeader,
                 'Track timing should be separate from pattern editing, with Clear in the expanded mix controls.', voiceLayout);
             assert(voiceLayout.touchTargets.every(rect => rect.width >= 43 && rect.height >= 44),
                 'Expanded voice controls should retain comfortable touch targets.', { viewport, voiceLayout });
             if (viewport.width <= 480) {
-                await compactRail.locator('[data-panel="pattern"]').click();
                 const patternLayout = await compactRail.evaluate(el => ({
                     height: el.getBoundingClientRect().height,
                     targets: [...el.querySelectorAll('.pattern-group button')].map(button => {
@@ -1346,7 +1336,7 @@ async function run() {
                         return { width: rect.width, height: rect.height };
                     })
                 }));
-                assert(patternLayout.height <= 350 &&
+                assert(patternLayout.height <= 430 &&
                     patternLayout.targets.every(rect => rect.width >= 43 && rect.height >= 44),
                     'The Pattern section should also fit within the height budget with usable targets.',
                     { viewport, patternLayout });
@@ -1531,7 +1521,7 @@ async function run() {
                 const expandedLayout = await toggles.nth(index).evaluate(button => {
                     const rail = button.closest('.lane-label-area');
                     const rect = rail.getBoundingClientRect();
-                    const flowSelector = '.identity-group, .lane-volume, .expanded-mix-actions, .voice-panel-switch, .voice-edit-controls button, .voice-nudge-control, .grouping-controls .control-group, .lane-header-view-actions';
+                    const flowSelector = '.identity-group, .lane-volume, .expanded-mix-actions, .voice-edit-controls button, .voice-nudge-control, .grouping-controls .control-group, .lane-header-view-actions';
                     const flowItems = [...rail.querySelectorAll(flowSelector)]
                         .filter(item => item.getBoundingClientRect().width > 0)
                         .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order));
@@ -1563,7 +1553,7 @@ async function run() {
                     });
                     return {
                         height: rect.height,
-                        grouping: !!rail.dataset.controlPanel,
+                        grouping: !!rail.querySelector('.track-group'),
                         beat: rail.classList.contains('master-beat-rail'),
                         instrumentWidth: rail.querySelector('select').getBoundingClientRect().width,
                         volumeWidth: rail.querySelector('.volume-fader').getBoundingClientRect().width,
@@ -1588,7 +1578,7 @@ async function run() {
                     };
                 });
                 assert(!expandedLayout.overflow && !expandedLayout.clippedControls && expandedLayout.volumeWidth >= 140 &&
-                    expandedLayout.height <= (width <= 480 ? 350 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1440 : 1370) ? 140 : 50),
+                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1440 : 1370) ? 140 : 50),
                     'Expanded controls should fit their rail and responsive height budget.', { width, index, expandedLayout });
                 assert(!expandedLayout.unnecessaryWrap,
                     'A control cluster should only wrap when it cannot fit on the preceding row.',
@@ -1600,7 +1590,7 @@ async function run() {
                     // Full-word Solo/Mute/Clear stay together as one cluster, so a
                     // Master voice rail may need a third row up to 720px.
                     const smallHeightBudget = expandedLayout.beat ? (width >= 600 ? 50 : width >= 390 ? 95 : 145) :
-                            expandedLayout.grouping ? (width <= 480 ? 305 : 260) :
+                            expandedLayout.grouping ? (width <= 480 ? 430 : 260) :
                                 (width <= 480 ? 245 : 185);
                     assert(expandedLayout.height <= smallHeightBudget,
                         'Small-screen Beat, Master and grouping rails should avoid unnecessary control rows.',

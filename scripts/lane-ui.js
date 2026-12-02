@@ -664,36 +664,6 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
 
     labelArea.append(identityGroup, mixGroup, patternGroup);
     if (trackGroup.childElementCount) labelArea.appendChild(trackGroup);
-    if (trackGroup.childElementCount && patternGroup.childElementCount) {
-        const panelSwitch = document.createElement('div');
-        panelSwitch.className = 'voice-panel-switch';
-        panelSwitch.setAttribute('role', 'group');
-        panelSwitch.setAttribute('aria-label', 'Voice editing section');
-        const buttons = [];
-        const selectPanel = (panel) => {
-            voice.controlPanel = panel;
-            labelArea.dataset.controlPanel = panel;
-            buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.panel === panel)));
-        };
-        for (const [panel, title, target] of [['pattern', 'Pattern', patternGroup], ['timing', 'Timing', trackGroup]]) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = title;
-            button.dataset.panel = panel;
-            target.id = `${lane.channelPrefix}_${voiceIndex}_${panel}_controls`;
-            button.setAttribute('aria-controls', target.id);
-            button.addEventListener('click', () => selectPanel(panel));
-            buttons.push(button);
-            panelSwitch.appendChild(button);
-        }
-        const defaultPanel = lane.groupingOverlay && globalThis.matchMedia?.('(max-width: 480px)').matches
-            ? 'timing'
-            : 'pattern';
-        selectPanel(voice.controlPanel === 'timing' || (voice.controlPanel === undefined && defaultPanel === 'timing')
-            ? 'timing'
-            : 'pattern');
-        labelArea.insertBefore(panelSwitch, patternGroup);
-    }
     if (voiceIndex === 0 && lane._headerViewControls) {
         labelArea.insertBefore(lane._headerViewControls, mixGroup);
     }

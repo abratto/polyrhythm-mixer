@@ -4329,9 +4329,6 @@
         .sequencer-workspace .voice-controls-heading {
             margin-bottom: 0;
         }
-        .voice-panel-switch {
-            display: none;
-        }
         @media (min-width: 721px) {
             .sequencer-workspace .lane-label-area:not(.rail-collapsed) {
                 grid-template-columns: minmax(130px, 1fr) minmax(200px, 2fr) minmax(210px, 2fr);
@@ -4700,21 +4697,6 @@
             .sequencer-workspace .master-beat-rail:not(.rail-collapsed) .identity-group > select {
                 width: 0;
             }
-            .sequencer-workspace .lane-label-area:not(.rail-collapsed) .voice-panel-switch {
-                display: flex;
-                gap: 4px;
-            }
-            .voice-panel-switch button {
-                flex: 1;
-            }
-            .voice-panel-switch button[aria-pressed="true"] {
-                background: var(--input-bg);
-                border-color: var(--playhead);
-            }
-            .sequencer-workspace .lane-label-area[data-control-panel="pattern"] .track-group,
-            .sequencer-workspace .lane-label-area[data-control-panel="timing"] .pattern-group {
-                display: none;
-            }
             .sequencer-workspace .lane-label-area .voice-controls-heading {
                 display: none;
             }
@@ -4889,10 +4871,6 @@
                 grid-column: 1;
                 grid-row: 3;
             }
-            .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .voice-panel-switch {
-                grid-column: 2;
-                grid-row: 3;
-            }
             .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .lane-volume {
                 width: 100%;
                 gap: 4px;
@@ -4903,11 +4881,6 @@
             .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .volume-fader {
                 min-width: 140px;
                 width: 0;
-            }
-            .sequencer-workspace .grouping-lane-row .lane-label-area:not(.rail-collapsed) .voice-panel-switch button {
-                padding: 0 2px;
-                font-size: 10px;
-                letter-spacing: 0;
             }
         }
 
@@ -5220,13 +5193,6 @@
             }
         }
         @media (max-width: 480px) {
-            .sequencer-workspace :is(#masterBeatControls, #masterGrid .lane-label-area, #groupingLanesContainer .lane-label-area):not(.rail-collapsed) .voice-panel-switch {
-                order: 3;
-            }
-            .sequencer-workspace :is(#masterBeatControls, #masterGrid .lane-label-area, #groupingLanesContainer .lane-label-area):not(.rail-collapsed)[data-control-panel="pattern"] .track-group,
-            .sequencer-workspace :is(#masterBeatControls, #masterGrid .lane-label-area, #groupingLanesContainer .lane-label-area):not(.rail-collapsed)[data-control-panel="timing"] .pattern-group {
-                display: none;
-            }
         }
 
         /* Transport, reset, and position stay pinned when settings close. */
