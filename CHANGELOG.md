@@ -1,4 +1,17 @@
 # Changelog
+## v1.37.0 — 2026-12-11
+
+### Added
+- **Mobile lane editor.** Arrow disclosures open scrollable panels for Rhythm Tracks, Master Beat, and individual voices, with pattern and timing controls available together.
+
+### Changed
+- **Clearer phone layouts.** Meter A and B remain visible, while instrument selectors and deletion controls stay with their lanes. Visualization modes wrap into a touch-friendly grid.
+- **Responsive controls.** Toolbar, sliders, menus, and editing controls retain comfortable touch targets across phone and tablet sizes; wider screens retain inline lane controls.
+
+### Fixed
+- **Mobile control overlap.** Open editors no longer cover the transport controls or meter selectors at tested phone sizes and orientations.
+- **Responsive regression coverage.** Browser tests exercise mobile panels, editing, rotation, touch targets, and control hit-testing alongside desktop layouts.
+
 ## v1.36.1 — 2026-11-23
 
 ### Fixed
