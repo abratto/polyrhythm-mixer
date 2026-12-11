@@ -32,6 +32,46 @@ export function setMixChannels(channels) {
     _mixChannels = channels;
 }
 
+const mobileEditorQuery = '(max-width: 720px), (max-width: 950px) and (max-height: 500px)';
+const mobileEditorMedia = typeof window !== 'undefined' ? window.matchMedia(mobileEditorQuery) : null;
+let openMobileEditor = null;
+const staticMobileEditors = [];
+if (mobileEditorMedia) {
+    document.body.classList.add('mobile-editor-enabled');
+    const toolbar = document.getElementById('stickyBar');
+    const updateToolbarBottom = () => {
+        document.documentElement.style.setProperty('--mobile-toolbar-bottom',
+            `${Math.max(0, toolbar.getBoundingClientRect().bottom)}px`);
+    };
+    updateToolbarBottom();
+    window.addEventListener('scroll', updateToolbarBottom, { passive: true });
+    window.addEventListener('resize', updateToolbarBottom);
+    new ResizeObserver(updateToolbarBottom).observe(toolbar);
+    window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && openMobileEditor &&
+            mobileEditorMedia.matches &&
+            !document.querySelector('.modal-backdrop:not(.hidden)')) {
+            event.preventDefault();
+            openMobileEditor.close(true);
+        }
+    });
+    mobileEditorMedia.addEventListener('change', (event) => {
+        if (!event.matches || !_railLanes) return;
+        const laneList = [_railLanes.master, ...(_railLanes.grouping || [])];
+        laneList.forEach(lane => (lane?._voiceRailCtrls || []).forEach(set => {
+            if (set.voice !== openMobileEditor?.voice) set(true);
+        }));
+        staticMobileEditors.forEach(editor => {
+            if (editor.host !== openMobileEditor?.voice) editor.close(false);
+        });
+    });
+    window.addEventListener('resize', () => {
+        if (mobileEditorMedia.matches && openMobileEditor) {
+            requestAnimationFrame(() => openMobileEditor?.revealSteps());
+        }
+    });
+}
+
 function setStepValue(arr, i, val, btn) {
     arr[i] = val;
     if (btn) {
@@ -524,11 +564,37 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         railToggle.setAttribute('aria-expanded', String(!_railCollapsed));
         labelArea.classList.toggle('rail-collapsed', _railCollapsed);
     };
-    const setRailCollapsed = (val) => { _railCollapsed = !!val; syncRail(); };
+    const setRailCollapsed = (val) => {
+        _railCollapsed = !!val;
+        if (_railCollapsed && openMobileEditor?.voice === voice) openMobileEditor = null;
+        syncRail();
+    };
+    setRailCollapsed.voice = voice;
+    const revealSteps = () => {
+        if (openMobileEditor?.voice !== voice || !editorDone?.isConnected) return;
+        const panel = editorDone.closest('.mobile-voice-editor').getBoundingClientRect();
+        const steps = row.querySelector('.voice-steps-column').getBoundingClientRect();
+        const toolbarBottom = document.querySelector('#stickyBar')?.getBoundingClientRect().bottom || 0;
+        if (panel.width >= window.innerWidth - 1 &&
+            (steps.top < toolbarBottom || steps.bottom > panel.top)) {
+            window.scrollBy(0, steps.top - toolbarBottom - 8);
+        }
+    };
     syncRail();
     railToggle.addEventListener('click', () => {
-        _railCollapsed = !_railCollapsed;
-        syncRail();
+        if (mobileEditorMedia?.matches) {
+            if (!_railCollapsed) {
+                setRailCollapsed(true);
+                return;
+            }
+            if (openMobileEditor && openMobileEditor.voice !== voice) openMobileEditor.close(false);
+            setRailCollapsed(false);
+            openMobileEditor = { voice, close: closeMobileEditor, revealSteps };
+            editorDone.focus({ preventScroll: true });
+            requestAnimationFrame(revealSteps);
+        } else {
+            setRailCollapsed(!_railCollapsed);
+        }
     });
     identityGroup.insertBefore(railToggle, identityGroup.firstChild);
     lane._voiceRailCtrls.push(setRailCollapsed);
@@ -662,10 +728,59 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         lane._headerViewControls.classList.add('lane-header-view-actions');
     }
 
-    labelArea.append(identityGroup, mixGroup, patternGroup);
-    if (trackGroup.childElementCount) labelArea.appendChild(trackGroup);
-    if (voiceIndex === 0 && lane._headerViewControls) {
-        labelArea.insertBefore(lane._headerViewControls, mixGroup);
+    let editorDone = null;
+    function closeMobileEditor(restoreFocus) {
+        setRailCollapsed(true);
+        voice._mobileEditorScrollTop = 0;
+        if (restoreFocus && railToggle.isConnected) railToggle.focus({ preventScroll: true });
+    }
+    {
+        const editor = document.createElement('div');
+        editor.className = 'mobile-voice-editor';
+        editor.id = `${lane.channelPrefix}_${voiceIndex}_editor`;
+        editor.setAttribute('role', 'region');
+        editor.setAttribute('aria-label', `${lane.label()}, Voice ${voiceIndex + 1} editor`);
+        railToggle.setAttribute('aria-controls', editor.id);
+        const editorHeader = document.createElement('div');
+        editorHeader.className = 'mobile-editor-header';
+        const editorTitle = document.createElement('span');
+        editorTitle.className = 'mobile-editor-title';
+        editorTitle.textContent = `${lane.label()} · Voice ${voiceIndex + 1}`;
+        editorDone = document.createElement('button');
+        editorDone.type = 'button';
+        editorDone.className = 'mobile-editor-done';
+        editorDone.textContent = 'Done';
+        editorDone.addEventListener('click', () => closeMobileEditor(true));
+        editorHeader.append(editorTitle, editorDone);
+        editor.appendChild(editorHeader);
+        editor.append(mixGroup, patternGroup);
+        if (trackGroup.childElementCount) editor.appendChild(trackGroup);
+        if (voiceIndex === 0 && lane._headerViewControls) editor.appendChild(lane._headerViewControls);
+        labelArea.append(identityGroup, editor);
+        editor.addEventListener('scroll', () => { voice._mobileEditorScrollTop = editor.scrollTop; });
+        for (const eventType of ['click', 'change']) {
+            editor.addEventListener(eventType, (event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement) || editor.isConnected) return;
+                const tag = target.tagName;
+                const className = target.className;
+                const title = target.title;
+                const text = target.textContent;
+                requestAnimationFrame(() => {
+                    if (openMobileEditor?.voice !== voice) return;
+                    const replacement = lane.container.querySelector(`.voice-row[data-voice-index="${voiceIndex}"] .mobile-voice-editor`);
+                    const control = [...(replacement?.querySelectorAll('button, select, input') || [])]
+                        .find(el => el.tagName === tag && el.className === className && el.title === title && el.textContent === text);
+                    control?.focus({ preventScroll: true });
+                });
+            });
+        }
+        if (openMobileEditor?.voice === voice && !_railCollapsed) {
+            openMobileEditor = { voice, close: closeMobileEditor, revealSteps };
+            requestAnimationFrame(() => {
+                if (editor.isConnected) editor.scrollTop = voice._mobileEditorScrollTop || 0;
+            });
+        }
     }
     if (voice.railCollapsed) labelArea.classList.add('rail-collapsed');
     row.appendChild(labelArea);
@@ -1269,7 +1384,11 @@ export function attachRailCollapseToggle(labelArea, { collapsed = false, label =
     };
     // Lets callers (e.g. mixer reset) force the collapsed state without a click,
     // mirroring how the phrase voice rails reset to collapsed.
-    toggle.setCollapsed = (val) => { isCollapsed = !!val; sync(); };
+    toggle.setCollapsed = (val) => {
+        isCollapsed = !!val;
+        if (isCollapsed && openMobileEditor?.voice === labelArea) openMobileEditor = null;
+        sync();
+    };
     sync();
     toggle.addEventListener('click', () => {
         isCollapsed = !isCollapsed;
@@ -1277,6 +1396,83 @@ export function attachRailCollapseToggle(labelArea, { collapsed = false, label =
     });
     identityGroup.insertBefore(toggle, identityGroup.firstChild);
     return toggle;
+}
+
+function attachStaticMobileEditor(host, toggle, title, contents) {
+    host.classList.add('mobile-editor-host');
+    const editor = document.createElement('div');
+    editor.className = 'mobile-voice-editor';
+    editor.id = `${host.id}_editor`;
+    editor.setAttribute('role', 'region');
+    editor.setAttribute('aria-label', `${title} editor`);
+    toggle.setAttribute('aria-controls', editor.id);
+    const header = document.createElement('div');
+    header.className = 'mobile-editor-header';
+    const heading = document.createElement('span');
+    heading.className = 'mobile-editor-title';
+    heading.textContent = title;
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'mobile-editor-done';
+    done.textContent = 'Done';
+    const close = (restoreFocus) => {
+        toggle.setCollapsed(true);
+        if (restoreFocus) toggle.focus({ preventScroll: true });
+    };
+    done.addEventListener('click', () => close(true));
+    header.append(heading, done);
+    editor.append(header, ...contents);
+    host.appendChild(editor);
+    const revealMeters = () => {
+        if (host.id !== 'masterPatternControls' || openMobileEditor?.voice !== host) return;
+        const meters = document.querySelector('.beat-scheme-inline').getBoundingClientRect();
+        const panel = editor.getBoundingClientRect();
+        const toolbarBottom = document.getElementById('stickyBar').getBoundingClientRect().bottom;
+        if (panel.left === 0 && meters.bottom > panel.top) {
+            window.scrollBy(0, meters.bottom - panel.top + 8);
+        } else if (meters.top < toolbarBottom) {
+            window.scrollBy(0, meters.top - toolbarBottom - 8);
+        }
+    };
+    toggle.addEventListener('click', () => {
+        if (!mobileEditorMedia.matches) return;
+        if (toggle.getAttribute('aria-expanded') === 'false') {
+            if (openMobileEditor?.voice === host) openMobileEditor = null;
+            return;
+        }
+        if (openMobileEditor && openMobileEditor.voice !== host) openMobileEditor.close(false);
+        openMobileEditor = { voice: host, close, revealSteps: revealMeters };
+        done.focus({ preventScroll: true });
+        requestAnimationFrame(revealMeters);
+    });
+    staticMobileEditors.push({ host, close });
+    return editor;
+}
+
+function wireMasterPatternMobileEditor() {
+    const host = document.getElementById('masterPatternControls');
+    const toolbar = host.querySelector('.lane-toolbar');
+    const identity = document.createElement('div');
+    identity.className = 'identity-group mobile-pattern-disclosure';
+    host.prepend(identity);
+    const toggle = attachRailCollapseToggle(host, { collapsed: true, label: 'Rhythm Tracks controls' });
+    const editor = attachStaticMobileEditor(host, toggle, 'Rhythm Tracks', [toolbar]);
+    const help = document.getElementById('beatSchemeInfoBtn');
+    const helpHome = help.parentElement;
+    const description = document.getElementById('beatSchemeDescription');
+    const descriptionHome = document.createComment('Beat scheme explanation');
+    description.before(descriptionHome);
+    const syncHelp = () => {
+        (mobileEditorMedia.matches ? editor : helpHome).appendChild(help);
+        if (mobileEditorMedia.matches) {
+            editor.appendChild(description);
+        } else {
+            descriptionHome.after(description);
+        }
+    };
+    syncHelp();
+    mobileEditorMedia.addEventListener('change', syncHelp);
+    _pulseRailControllers.push(toggle.setCollapsed);
 }
 
 /** Controllers for the static pulse-section rails, populated by wirePulseRailCollapses. */
@@ -1294,7 +1490,11 @@ export function wirePulseRailCollapses({ defaultCollapsed = true } = {}) {
         if (!rail) return;
         const toggle = attachRailCollapseToggle(rail, { label, extraTarget, collapsed: defaultCollapsed });
         if (toggle?.setCollapsed) _pulseRailControllers.push(toggle.setCollapsed);
+        if (toggle) {
+            attachStaticMobileEditor(rail, toggle, 'Master Beat', [...rail.querySelectorAll(':scope > .mix-group')]);
+        }
     });
+    wireMasterPatternMobileEditor();
 }
 
 /** Re-collapses every pulse-section rail (used by mixer reset, matching the default load state). */

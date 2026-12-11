@@ -409,6 +409,12 @@ function renderLaneRow(lane, index) {
         const instrument = rail.querySelector('.voice-instrument-select');
         instrument.title = `${firstLabel.textContent} instrument`;
         rail.title = `${firstLabel.textContent}: ${instrument.selectedOptions[0]?.textContent || 'instrument'}`;
+        const editor = rail.querySelector('.mobile-voice-editor');
+        if (editor) {
+            const editorName = `${lane.label()} · ${firstLabel.textContent}`;
+            editor.querySelector('.mobile-editor-title').textContent = editorName;
+            editor.setAttribute('aria-label', `${editorName} editor`);
+        }
         const clear = rail.querySelector('.compact-clear-btn');
         if (clear) {
             clear.title = `Clear voice ${index + 1}`;

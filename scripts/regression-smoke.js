@@ -1131,13 +1131,15 @@ async function run() {
                 await page.locator(selector).click();
             }
             assert(await page.locator('#volDriver').isVisible(), 'Opening Master Beat should reveal its volume control.');
-            await page.locator('#masterBeatControls .rail-toggle-btn').click();
+            await page.locator('#masterBeatControls .mobile-editor-done').click();
+            await page.locator('#masterPatternControls .rail-toggle-btn').click();
             for (const selector of ['#masterPhraseCycles', '#clearMasterBtn',
                 '#masterPatternControls .cycle-nav', '#masterPatternControls .lane-edit-controls',
                 '#masterPatternControls .group-nudge-control']) {
                 assert(await page.locator(selector).isVisible(),
                     'The Master panel should expose shared phrase, editing, and navigation controls.', { viewport, selector });
             }
+            await page.locator('#masterPatternControls .mobile-editor-done').click();
             for (const selector of ['#resetBtn', '#transportReadout', '.toolbar-status .mini-playhead']) {
                 assert(await page.locator(selector).isVisible() && await page.locator(selector).evaluate(el => {
                     const rect = el.getBoundingClientRect();
@@ -1156,9 +1158,9 @@ async function run() {
             }), 'Reset should remain on screen when scrolling to the rhythm tracks.', viewport);
             await page.locator('#resetBtn').click();
             assert(await page.locator('#soundDriver').inputValue() === 'kick' &&
-                await page.locator('#masterPhraseCycles').isVisible() &&
+                !(await page.locator('#masterPhraseCycles').isVisible()) &&
                 await page.locator('#muteDriver').textContent() === 'Mute',
-                'Reset should restore the Beat instrument and compact mix labels while Master controls stay visible.');
+                'Reset should restore the Beat instrument and compact mix labels while closing the editor.');
             assert(await page.locator('#stickyBarToggle').getAttribute('aria-expanded') === 'false',
                 'Reset should be usable without opening additional controls.');
             assert(await page.locator('h1.app-brand').isVisible() && await page.locator('#toolbarControls h1').count() === 0,
@@ -1203,37 +1205,6 @@ async function run() {
             await page.locator('#closeHelpModalBtn').click();
             await page.locator('#stickyBarToggle').click();
             assert(!(await page.locator('#toolbarControls').isVisible()), 'Closing Controls should hide the additional panel.');
-            await page.locator('#collapseAllRailsBtn').click();
-            await page.waitForTimeout(120);
-            const collapsedLanes = await page.locator('#groupingLanesContainer .grouping-lane-row').evaluateAll(rows =>
-                rows.map(row => {
-                    const rail = row.querySelector('.lane-label-area');
-                    const grid = row.querySelector('.voice-steps').getBoundingClientRect();
-                    const toggle = rail.querySelector('.rail-toggle-btn').getBoundingClientRect();
-                    return {
-                        top: grid.top, bottom: grid.bottom,
-                        instrumentWidth: rail.querySelector('.voice-instrument-select').getBoundingClientRect().width,
-                        commonControls: [...rail.querySelectorAll('.identity-group select, .head-mix-controls button')]
-                            .map(control => {
-                                const rect = control.getBoundingClientRect();
-                                return { left: rect.left, right: rect.right, top: rect.top, height: rect.height };
-                            }),
-                        deeperControlsHidden: rail.querySelector('.track-group').getBoundingClientRect().width === 0,
-                        toggleWidth: toggle.width, toggleHeight: toggle.height,
-                        expanded: rail.querySelector('.rail-toggle-btn').getAttribute('aria-expanded')
-                    };
-                }));
-            assert(collapsedLanes.every(lane => lane.instrumentWidth >= 70 && lane.instrumentWidth <= 141 &&
-                lane.deeperControlsHidden && lane.expanded === 'false' &&
-                lane.toggleWidth >= 44 && lane.toggleHeight >= 44),
-                'Collapsed lanes should retain instruments and disclosures while hiding deeper editing controls.', { viewport, collapsedLanes });
-            assert(collapsedLanes.every(lane => lane.commonControls.every(control =>
-                control.height >= 44 && control.left >= 0 && control.right <= viewport.width &&
-                (viewport.width <= 480 || Math.abs(control.top - lane.commonControls[0].top) < 1))),
-                'Common controls should fit compact headers with comfortable touch targets.', { viewport, collapsedLanes });
-            assert(collapsedLanes.every((lane, index) => index === 0 ||
-                lane.top - collapsedLanes[index - 1].bottom <= (viewport.width <= 480 ? 98 : 52)),
-                'Phone lanes should stack with compact control rows between step grids.', { viewport, collapsedLanes });
             const compactRail = page.locator('#groupingLanesContainer .lane-label-area').first();
             for (const selector of ['.solo-btn', '.mute-btn', '.compact-clear-btn']) {
                 assert(!(await compactRail.locator(selector).isVisible()),
@@ -1242,22 +1213,6 @@ async function run() {
             assert(await compactRail.locator('.compact-delete-btn').isVisible(),
                 'Delete should remain available when the voice is collapsed.');
             await compactRail.locator('.rail-toggle-btn').click();
-            const mixLayout = await compactRail.evaluate(rail => {
-                const rect = rail.getBoundingClientRect();
-                return [...rail.querySelectorAll('.mix-group .solo-btn, .mix-group .mute-btn, .mix-group .compact-clear-btn')]
-                    .map(btn => {
-                        const r = btn.getBoundingClientRect();
-                        return { text: btn.textContent, left: r.left, right: r.right, top: r.top, width: r.width,
-                            height: r.height, clipped: btn.scrollWidth > btn.clientWidth + 1,
-                            railLeft: rect.left, railRight: rect.right };
-                    });
-            });
-            assert(same(mixLayout.map(b => b.text), ['Solo', 'Mute', 'Clear']),
-                'Expanded voice mix actions should use full Solo, Mute and Clear labels.', { viewport, mixLayout });
-            assert(mixLayout.every(b => b.height >= 44 && b.width >= 44 && !b.clipped &&
-                b.left >= b.railLeft - 1 && b.right <= b.railRight + 1 && b.right <= viewport.width &&
-                Math.abs(b.top - mixLayout[0].top) < 1),
-                'Solo, Mute and Clear should share one unclipped, touch-friendly row inside the rail.', { viewport, mixLayout });
             for (const selector of ['.solo-btn', '.mute-btn']) {
                 await compactRail.locator(selector).click();
                 assert(await compactRail.locator(selector).evaluate((el, activeClass) => el.classList.contains(activeClass),
@@ -1265,7 +1220,6 @@ async function run() {
                     'Mix controls should work in the expanded rail.', { viewport, selector });
                 await compactRail.locator(selector).click();
             }
-            await compactRail.locator('.voice-instrument-select').selectOption('snare');
             const otherPatternBeforeClear = await page.locator('#groupingLanesContainer .grouping-lane-row').nth(1)
                 .locator('.step-btn[aria-pressed="true"]').count();
             await compactRail.locator('.compact-clear-btn').click();
@@ -1278,72 +1232,9 @@ async function run() {
                 await compactRail.locator('.track-group').isVisible() &&
                 await compactRail.locator('.voice-panel-switch').count() === 0,
                 'Pattern and Timing controls should render together at every width.');
-            if (viewport.width <= 480) {
-                await compactRail.locator('.grouping-count-select').selectOption('4');
-                await page.waitForTimeout(160);
-                assert(await compactRail.locator('.grouping-count-select').inputValue() === '4',
-                    'Timing settings should survive a lane rebuild.');
-                await compactRail.locator('.rail-toggle-btn').click();
-                await compactRail.locator('.rail-toggle-btn').click();
-                assert(await compactRail.locator('.pattern-group').isVisible() &&
-                    await compactRail.locator('.track-group').isVisible(),
-                    'Reopening a lane should show both editing groups.');
-                await compactRail.locator('.voice-edit-controls button').first().click();
-                assert(await compactRail.locator('.grouping-count-select').inputValue() === '4',
-                    'Editing a pattern should retain the timing settings.');
-                await page.setViewportSize({ width: 768, height: 900 });
-                assert(await compactRail.locator('.pattern-group').isVisible() &&
-                    await compactRail.locator('.track-group').isVisible() &&
-                    await compactRail.locator('.voice-panel-switch').count() === 0,
-                    'Wider screens should show both editing sections.');
-                await page.setViewportSize(viewport);
-                assert(await compactRail.locator('.track-group').isVisible() &&
-                    await compactRail.locator('.pattern-group').isVisible(),
-                    'Returning to a narrow phone should keep both editing sections visible.');
-            }
-            assert(await compactRail.locator('.voice-instrument-select').inputValue() === 'snare',
-                'The instrument chosen from a compact rail should remain selected when expanded.');
-            await page.locator('#expandAllRailsBtn').click();
-            await page.waitForTimeout(160);
-            const voiceLayout = await page.locator('#groupingLanesContainer .lane-label-area').first().evaluate(el => {
-                const rail = el.getBoundingClientRect();
-                const instrument = el.querySelector('.voice-instrument-select').getBoundingClientRect();
-                return {
-                    instrumentWidth: instrument.width,
-                    railWidth: rail.width,
-                    railHeight: rail.height,
-                    trackSettingsSeparate: !!el.querySelector(':scope > .track-group .grouping-count-select'),
-                    clearInHeader: !!el.querySelector('.expanded-mix-actions button[title^="Clear voice"]'),
-                    touchTargets: [...el.querySelectorAll('button')].filter(button => button.getBoundingClientRect().width > 0)
-                        .map(button => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height })),
-                    overflow: [...el.querySelectorAll('select, button, input')].some(control =>
-                        control.getBoundingClientRect().width > 0 && control.getBoundingClientRect().right > rail.right + 1)
-                };
-            });
-            assert(voiceLayout.instrumentWidth >= 70 && voiceLayout.instrumentWidth <= 141 && !voiceLayout.overflow,
-                'Expanded instrument selectors should stay compact without clipping controls.', { viewport, voiceLayout });
             assert(await compactRail.locator('.lane-volume-label').isVisible(),
                 'Expanded grouping lanes should retain the Vol label beside the volume slider.', viewport);
-            assert(voiceLayout.railHeight <= (viewport.width <= 480 ? 430 : 300),
-                'Expanded phone and landscape controls should conserve vertical space.', { viewport, voiceLayout });
-            assert(voiceLayout.trackSettingsSeparate && voiceLayout.clearInHeader,
-                'Track timing should be separate from pattern editing, with Clear in the expanded mix controls.', voiceLayout);
-            assert(voiceLayout.touchTargets.every(rect => rect.width >= 43 && rect.height >= 44),
-                'Expanded voice controls should retain comfortable touch targets.', { viewport, voiceLayout });
-            if (viewport.width <= 480) {
-                const patternLayout = await compactRail.evaluate(el => ({
-                    height: el.getBoundingClientRect().height,
-                    targets: [...el.querySelectorAll('.pattern-group button')].map(button => {
-                        const rect = button.getBoundingClientRect();
-                        return { width: rect.width, height: rect.height };
-                    })
-                }));
-                assert(patternLayout.height <= 430 &&
-                    patternLayout.targets.every(rect => rect.width >= 43 && rect.height >= 44),
-                    'The Pattern section should also fit within the height budget with usable targets.',
-                    { viewport, patternLayout });
-            }
-            await page.locator('#collapseAllRailsBtn').click();
+            await compactRail.locator('.mobile-editor-done').click();
             await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
             assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
                 await page.locator('#groupingLanesContainer .voice-label').first().textContent() === 'Voice 1',
@@ -1373,6 +1264,7 @@ async function run() {
             await page.waitForFunction(() => document.querySelector('#playBtn')?.textContent === 'Pause');
             const help = page.locator('#beatSchemeInfoBtn');
             const explanation = page.locator('#beatSchemeDescription');
+            if (width <= 720) await page.locator('#masterPatternControls .rail-toggle-btn').click();
             assert(await help.isVisible() && !(await explanation.isVisible()),
                 'Meter help should be discoverable with its explanation initially hidden.', { width });
             await help.focus();
@@ -1399,7 +1291,7 @@ async function run() {
                 'Reset should restore the meter explanation.', { width });
         }
 
-        for (const width of [320, 390, 600, 768]) {
+        for (const width of [768]) {
             await page.setViewportSize({ width, height: 844 });
             await page.reload();
             await page.waitForFunction(() => document.querySelector('#playBtn')?.textContent === 'Pause');
@@ -1445,7 +1337,7 @@ async function run() {
                 'Wider screens should reclaim 100px from the header and retain tightly stacked step grids.', { width, inlineLanes });
         }
 
-        for (const width of [320, 360, 390, 430, 480, 481, 539, 540, 599, 600, 666, 667, 720, 721, 768, 859, 860, 900, 949, 950, 1024, 1260, 1279, 1280, 1369, 1370, 1399, 1400, 1440, 1600, 1920]) {
+        for (const width of [721, 768, 859, 860, 900, 949, 950, 1024, 1260, 1279, 1280, 1369, 1370, 1399, 1400, 1440, 1600, 1920]) {
             await page.setViewportSize({ width, height: 900 });
             await page.waitForTimeout(180);
             assert(await page.locator('#beatSchemeInfoBtn').evaluate(button => {
@@ -1762,6 +1654,161 @@ async function run() {
             await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0,
             'Sharing and loading a rhythm with no grouping lanes should preserve the empty list.'
         );
+
+        for (const viewport of [
+            { width: 320, height: 568 },
+            { width: 360, height: 800 },
+            { width: 390, height: 844 },
+            { width: 480, height: 800 },
+            { width: 480, height: 320 },
+            { width: 568, height: 320 },
+            { width: 667, height: 375 },
+            { width: 844, height: 390 }
+        ]) {
+            await page.setViewportSize(viewport);
+            await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+            await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .rail-toggle-btn');
+            const shared = page.locator('#masterPatternControls');
+            const beat = page.locator('#masterBeatControls');
+            assert(await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible() &&
+                !(await shared.locator('#masterPhraseCycles').isVisible()) &&
+                !(await page.locator('#beatSchemeInfoBtn').isVisible()) &&
+                await beat.locator('#soundDriver').isVisible() && !(await beat.locator('#volDriver').isVisible()),
+                'Meters and Beat instrument should stay visible while secondary controls start hidden.', viewport);
+            assert(await shared.locator('.rail-toggle-btn').innerText() === '▸' &&
+                await beat.locator('.rail-toggle-btn').innerText() === '▸',
+                'Rhythm Tracks and Master Beat should retain arrow disclosures on mobile.', viewport);
+            await shared.locator('.rail-toggle-btn').click();
+            await page.waitForFunction(() => {
+                return ['rhythmA', 'rhythmB', 'playBtn', 'stopBtn', 'resetBtn'].every(id => {
+                    const element = document.getElementById(id);
+                    const rect = element.getBoundingClientRect();
+                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return hit === element || element.contains(hit);
+                });
+            });
+            await page.locator('#rhythmA').selectOption('5');
+            assert(await page.locator('#rhythmA').inputValue() === '5' &&
+                await shared.locator('.rail-toggle-btn').getAttribute('aria-expanded') === 'true',
+                'Meters should remain editable without closing the shared editor.', viewport);
+            await page.locator('#rhythmA').selectOption('6');
+            assert(await shared.locator('.rail-toggle-btn').innerText() === '▾' &&
+                await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
+                'Opening Rhythm Tracks should preserve the arrow and keep both meter selectors visible.', viewport);
+            await shared.locator('#masterPhraseCycles').selectOption('2');
+            await shared.locator('#clearMasterBtn').click();
+            assert(await shared.locator('#masterPhraseCycles').inputValue() === '2' &&
+                await shared.locator('.cycle-nav').isVisible() &&
+                await page.locator('#masterGrid .step-btn[aria-pressed="true"]').count() === 0,
+                'Shared phrase, pattern, and cycle controls should work inside the panel.', viewport);
+            await shared.locator('#beatSchemeInfoBtn').click();
+            assert(await shared.locator('#beatSchemeDescription').isVisible(),
+                'Meter help should reveal its explanation inside the shared editor.', viewport);
+            await shared.locator('#beatSchemeInfoBtn').click();
+            await shared.locator('.mobile-editor-done').click();
+            assert(await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
+                'Closing Rhythm Tracks should leave both meter selectors visible.', viewport);
+            await beat.locator('.rail-toggle-btn').click();
+            for (const selector of ['#playBtn', '#stopBtn', '#resetBtn']) {
+                await page.locator(selector).click({ trial: true });
+            }
+            if (viewport.width === 667 && viewport.height === 375) {
+                await page.locator('#stickyBarToggle').click();
+                await beat.locator('.mobile-editor-done').click({ trial: true });
+                await page.locator('#stopBtn').click({ trial: true });
+                await page.locator('#stickyBarToggle').click();
+            }
+            assert(await beat.locator('.rail-toggle-btn').innerText() === '▾' &&
+                await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
+                'Opening Master Beat should preserve its arrow and keep both meter selectors visible.', viewport);
+            await beat.locator('#muteDriver').click();
+            assert(await beat.locator('#muteDriver').evaluate(el => el.classList.contains('muted')) &&
+                await beat.locator('#volDriver').isVisible(),
+                'Master Beat should expose working mix controls in its editor.', viewport);
+            await beat.locator('#muteDriver').click();
+            await beat.locator('.mobile-editor-done').click();
+            const rail = page.locator('#groupingLanesContainer .lane-label-area').first();
+            const toggle = rail.locator('.rail-toggle-btn');
+            assert(await toggle.innerText() === '▸', 'Phone lanes should retain the arrow disclosure.', viewport);
+            await toggle.click();
+            for (const selector of ['#playBtn', '#stopBtn', '#resetBtn']) {
+                await page.locator(selector).click({ trial: true });
+            }
+            const editor = rail.locator('.mobile-voice-editor');
+            if (viewport.height > viewport.width) {
+                await page.waitForFunction(() => {
+                    const row = document.querySelector('#groupingLanesContainer .voice-row');
+                    const steps = row.querySelector('.voice-steps-column').getBoundingClientRect();
+                    const panel = row.querySelector('.mobile-voice-editor').getBoundingClientRect();
+                    const bar = document.querySelector('#stickyBar').getBoundingClientRect();
+                    return steps.top >= bar.bottom && steps.bottom <= panel.top;
+                });
+                const step = page.locator('#groupingLanesContainer .voice-row').first().locator('.step-btn').first();
+                const before = await step.getAttribute('aria-pressed');
+                await step.click();
+                assert(await step.getAttribute('aria-pressed') !== before,
+                    'The edited lane steps should remain tappable above the portrait sheet.', viewport);
+            }
+            const layout = await editor.evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return {
+                    left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                    height: rect.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+                    targets: [...el.querySelectorAll('button, select, input[type="range"]')]
+                        .map(control => ({ width: control.getBoundingClientRect().width, height: control.getBoundingClientRect().height }))
+                };
+            });
+            assert(layout.left >= 0 && layout.right <= viewport.width + 1 &&
+                layout.top >= 0 && layout.bottom <= viewport.height + 1 &&
+                layout.scrollWidth <= layout.clientWidth + 1 &&
+                layout.targets.every(target => target.width >= 43 && target.height >= 44),
+                'The mobile editor should fit the viewport with usable controls.', { viewport, layout });
+            assert(await editor.locator('.pattern-group').isVisible() &&
+                await editor.locator('.track-group').isVisible() &&
+                await editor.locator('.lane-volume-label').isVisible() &&
+                await editor.locator('.voice-panel-switch').count() === 0,
+                'Pattern, timing, and the volume label should be available together.', viewport);
+            await editor.locator('.volume-fader').evaluate(el => {
+                el.value = '0.35';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            await editor.locator('.grouping-count-select').selectOption('4');
+            await editor.locator('.grouping-cycles-select').selectOption('2');
+            assert(await editor.locator('.grouping-count-select').inputValue() === '4' &&
+                await editor.locator('.grouping-cycles-select').inputValue() === '2' &&
+                await editor.locator('.volume-fader').inputValue() === '0.35' &&
+                await toggle.getAttribute('aria-expanded') === 'true',
+                'Changing timing should preserve the open editor, timing, and volume.', viewport);
+            await editor.locator('.compact-clear-btn').click();
+            assert(await page.locator('#groupingLanesContainer .grouping-lane-row').first()
+                .locator('.step-btn[aria-pressed="true"]').count() === 0 &&
+                await editor.isVisible() && await editor.locator('.grouping-cycles-select').inputValue() === '2',
+                'Clearing a pattern should update the lane without closing the editor.', viewport);
+            await editor.locator('.mobile-editor-done').click();
+            assert(await toggle.getAttribute('aria-expanded') === 'false' &&
+                await toggle.evaluate(el => document.activeElement === el),
+                'Done should close the editor and return focus to the disclosure.', viewport);
+        }
+
+        await page.setViewportSize({ width: 360, height: 800 });
+        const rotatingRail = page.locator('#groupingLanesContainer .lane-label-area').first();
+        await rotatingRail.locator('.rail-toggle-btn').click();
+        await page.setViewportSize({ width: 844, height: 390 });
+        assert(await rotatingRail.locator('.grouping-count-select').inputValue() === '4' &&
+            await rotatingRail.locator('.grouping-cycles-select').inputValue() === '2' &&
+            await rotatingRail.locator('.mobile-voice-editor').isVisible(),
+            'Rotating to landscape should preserve the open editor and its values.');
+        await page.setViewportSize({ width: 768, height: 1024 });
+        await page.waitForSelector('.beat-scheme-summary #beatSchemeInfoBtn');
+        assert(await rotatingRail.locator('.grouping-count-select').isVisible() &&
+            await rotatingRail.locator('.grouping-cycles-select').isVisible() &&
+            await page.locator('#masterPhraseCycles').isVisible() &&
+            await page.locator('.beat-scheme-summary #beatSchemeInfoBtn').isVisible(),
+            'Wider tablet layouts should retain the inline controls.');
+        await page.setViewportSize({ width: 360, height: 800 });
+        await page.keyboard.press('Escape');
+        assert(await rotatingRail.locator('.rail-toggle-btn').getAttribute('aria-expanded') === 'false',
+            'Escape should close the mobile editor after changing viewport sizes.');
 
         assert(pageErrors.length === 0, 'No page errors should be emitted.', pageErrors);
         assert(consoleErrors.length === 0, 'No console errors should be emitted.', consoleErrors);

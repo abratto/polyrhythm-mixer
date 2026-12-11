@@ -84,6 +84,11 @@ python3 -m http.server 8080
 # Open http://localhost:8080
 ```
 
+On phones, the arrow disclosure opens each lane's controls in a scrollable
+panel; **Done** closes it. The shared Rhythm Tracks controls and Master Beat
+use the same panels, while Meter A and B remain visible. Pattern and timing
+controls remain available together. Wider screens retain the inline controls.
+
 ## Regression Testing
 
 ```bash

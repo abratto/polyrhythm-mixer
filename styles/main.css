@@ -4225,7 +4225,7 @@
             letter-spacing: normal;
             text-transform: none;
         }
-        .master-pattern-controls > .lane-toolbar {
+        .master-pattern-controls .lane-toolbar {
             padding: 0;
             margin: 0;
         }
@@ -4942,7 +4942,7 @@
                 margin-top: 0;
             }
         }
-        .master-pattern-controls > .lane-toolbar {
+        .master-pattern-controls .lane-toolbar {
             display: flex;
             flex-flow: row wrap;
             align-items: center;
@@ -5450,5 +5450,223 @@
         @media (max-width: 599px) {
             .sequencer-workspace #masterBeatControls.master-beat-rail:not(.rail-collapsed) {
                 gap: 3px;
+            }
+        }
+
+        .mobile-voice-editor {
+            display: contents;
+        }
+        .mobile-editor-header,
+        .mobile-pattern-disclosure {
+            display: none;
+        }
+        @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
+            .mobile-editor-enabled .rail-all-toggle {
+                display: none;
+            }
+            .mobile-editor-enabled .beat-scheme-inline select {
+                min-height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .voice-row:has(> .lane-label-area:not(.rail-collapsed)) {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .mobile-editor-enabled .sequencer-workspace .voice-row:has(> .lane-label-area:not(.rail-collapsed)) > .voice-steps-column {
+                margin-left: 0;
+                width: 100%;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area:not(.rail-collapsed) {
+                display: block;
+                width: 100%;
+                padding: 0;
+                background: transparent;
+                box-shadow: none;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area:not(.rail-collapsed) .identity-group,
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area.rail-collapsed .identity-group {
+                display: flex;
+                align-items: center;
+                flex-wrap: nowrap;
+                width: 100%;
+                min-height: 44px;
+                gap: 4px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area .identity-group .rail-toggle-btn {
+                flex: 0 0 44px;
+                width: 44px;
+                min-width: 44px;
+                min-height: 44px;
+                height: 44px;
+                transform: none;
+                font-size: 11px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area .identity-group .voice-instrument-select {
+                flex: 1 1 0;
+                width: 0;
+                min-width: 0;
+                min-height: 44px;
+                height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area .identity-group .head-mix-controls button {
+                min-width: 44px;
+                min-height: 44px;
+                height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(.lane-label-area, .mobile-editor-host).rail-collapsed .mobile-voice-editor {
+                display: none;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(.lane-label-area, .mobile-editor-host):not(.rail-collapsed) .mobile-voice-editor {
+                position: fixed;
+                z-index: 49;
+                right: 0;
+                bottom: 0;
+                left: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                box-sizing: border-box;
+                max-height: min(65vh, 560px);
+                max-height: min(65dvh, 560px);
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+                border: 1px solid var(--panel-border);
+                border-radius: 12px 12px 0 0;
+                background: var(--panel-bg);
+                box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.6);
+            }
+            .mobile-editor-enabled .mobile-editor-header {
+                position: sticky;
+                z-index: 1;
+                top: -12px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                background: var(--panel-bg);
+                font-weight: 700;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-editor-done {
+                min-width: 60px;
+                min-height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor :is(.mix-group, .pattern-group, .track-group) {
+                display: flex;
+                flex-direction: row;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px;
+                padding: 0;
+                border: 0;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .lane-volume {
+                flex: 1 1 180px;
+                width: auto;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .voice-controls-heading {
+                display: block;
+                width: 100%;
+                margin: 0;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .voice-edit-controls {
+                display: flex;
+                width: 100%;
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .voice-edit-controls button {
+                flex: 1 1 55px;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .grouping-controls {
+                display: flex;
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 8px;
+                width: 100%;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .grouping-controls .control-group {
+                flex: 1 1 105px;
+                min-width: 0;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterGrid, #groupingLanesContainer) .lane-label-area:not(.rail-collapsed) .mobile-voice-editor .grouping-controls .grouping-offset-group {
+                flex-basis: 140px;
+                min-width: 140px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area:not(.rail-collapsed) .mobile-voice-editor :is(button, select, input[type="range"]) {
+                min-height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace .lane-label-area:not(.rail-collapsed) .mobile-voice-editor button {
+                min-width: 44px;
+            }
+            .mobile-editor-enabled #masterPatternControls {
+                flex: 0 0 auto;
+                width: auto;
+                margin-left: auto;
+            }
+            .mobile-editor-enabled .mobile-pattern-disclosure {
+                display: flex;
+            }
+            .mobile-editor-enabled .mobile-pattern-disclosure .rail-toggle-btn {
+                position: static;
+                width: 44px;
+                min-width: 44px;
+                height: 44px;
+            }
+            .mobile-editor-enabled .beat-scheme-summary:empty {
+                display: none;
+            }
+            .mobile-editor-enabled .sequencer-workspace :is(#masterBeatControls, #masterPatternControls) .mobile-editor-done {
+                min-width: 60px;
+                min-height: 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace #masterBeatControls:not(.rail-collapsed) .mobile-voice-editor .mix-group {
+                display: flex;
+                flex-flow: row wrap;
+                align-items: center;
+                gap: 8px;
+                padding: 0;
+                border: 0;
+            }
+            .mobile-editor-enabled .sequencer-workspace #masterBeatControls:not(.rail-collapsed) .mobile-voice-editor .lane-volume {
+                flex: 1 1 180px;
+                width: auto;
+            }
+            .mobile-editor-enabled #masterPatternControls .mobile-voice-editor .lane-toolbar,
+            .mobile-editor-enabled #masterPatternControls .mobile-voice-editor .lane-actions {
+                display: flex;
+                flex-flow: row wrap;
+                align-items: center;
+                width: 100%;
+                gap: 8px;
+            }
+            .mobile-editor-enabled #masterPatternControls .mobile-voice-editor :is(button, select),
+            .mobile-editor-enabled #masterBeatControls .mobile-voice-editor :is(button, input) {
+                min-width: 44px;
+                min-height: 44px;
+            }
+            .mobile-editor-enabled #masterPatternControls #beatSchemeInfoBtn {
+                width: 44px;
+                height: 44px;
+                margin: 0;
+            }
+        }
+        @media (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+            .mobile-editor-enabled .sequencer-workspace :is(.lane-label-area, .mobile-editor-host):not(.rail-collapsed) .mobile-voice-editor {
+                top: var(--mobile-toolbar-bottom, 0px);
+                left: auto;
+                width: min(380px, 55vw, calc(100vw - 245px));
+                max-height: 100vh;
+                max-height: 100dvh;
+                border-radius: 12px 0 0 12px;
+            }
+            .mobile-editor-enabled .lane-group-heading:has(#masterPatternControls:not(.rail-collapsed)) .beat-scheme-inline {
+                flex: 0 0 100%;
+                width: 100%;
+            }
+        }
+        @media (max-width: 720px) and (orientation: portrait) {
+            body.mobile-editor-enabled:has(:is(.lane-label-area, .mobile-editor-host):not(.rail-collapsed) .mobile-voice-editor) {
+                padding-bottom: min(65vh, 560px);
+                padding-bottom: min(65dvh, 560px);
             }
         }
