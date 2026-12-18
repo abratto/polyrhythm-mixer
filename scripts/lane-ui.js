@@ -29,9 +29,12 @@ if (typeof window !== 'undefined') {
     window.addEventListener('pointerup', () => { _activeDrag = null; });
 }
 
-// Which master pulse (0-based) the Pulse Detail editor is focused on. Ephemeral
-// UI state like the drag anchor — not serialized.
+// Which master pulse (0-based) the Pulse Detail editor is focused on, and
+// whether the pulse-picking mode is open. Ephemeral UI state — not serialized.
 let _pulseDetailPulse = 0;
+let _pulseDetailEditing = false;
+let _pulseDetailLane = null;
+let _pulseDetailState = null;
 
 // Holds the live channels object so lane-rendered Solo/Mute controls can wire
 // themselves to the audio engine. Set once at startup via setMixChannels.
@@ -104,6 +107,17 @@ function attachStepHandlers(btn, lane, voice, index) {
     btn.onpointerdown = (e) => {
         if (e.button === 2) return; // right-click handled by contextmenu
         e.preventDefault();
+        // While Pulse Detail mode is active, clicking a master pulse picks that
+        // pulse for editing instead of toggling its onset.
+        if (lane.channelPrefix === 'master' && _pulseDetailEditing) {
+            const st = _pulseDetailState || lane._state;
+            const teeth = st?.mainTeeth || 0;
+            if (teeth > 0) {
+                _pulseDetailPulse = ((index % teeth) + teeth) % teeth;
+                buildMultiVoiceLane(lane, st);
+            }
+            return;
+        }
         if (e.shiftKey) {
             const anchor = (lane._anchorIndex != null) ? lane._anchorIndex : index;
             const [a, b] = anchor <= index ? [anchor, index] : [index, anchor];
@@ -127,6 +141,7 @@ function attachStepHandlers(btn, lane, voice, index) {
 
     btn.oncontextmenu = (e) => {
         e.preventDefault();
+        if (lane.channelPrefix === 'master' && _pulseDetailEditing) return;
         setStepValue(getArr(), index, false, btn);
     };
 }
@@ -328,6 +343,7 @@ function ensureGroupNudgeControl(lane, state) {
  */
 export function resetPatterns(state, lanes) {
     _pulseDetailPulse = 0;
+    _pulseDetailEditing = false;
     resetPulseDivisions(state);
     lanes.master.voices.forEach(v => {
         v.selected = new Array(state.masterPhraseSteps).fill(false);
@@ -535,6 +551,10 @@ function createStepButton(lane, voice, i, actualIndex, state = null) {
 
     applyGroupClasses(btn, lane, i);
     if (voice.selected[actualIndex]) btn.classList.add('active');
+    if (lane.channelPrefix === 'master' && _pulseDetailEditing && state?.mainTeeth) {
+        const pulse = ((actualIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
+        if (pulse === _pulseDetailPulse) btn.classList.add('is-pulse-selected');
+    }
 
     attachStepHandlers(btn, lane, voice, actualIndex);
 
@@ -1160,15 +1180,63 @@ function masterVisibleCycle(lane, state) {
     return ((raw % cycles) + cycles) % cycles;
 }
 
+/** Syncs the Master toolbar's `÷ Pulse` toggle with the editing mode. */
+function syncPulseDetailToggle() {
+    const toggle = document.getElementById('pulseDetailToggleBtn');
+    if (!toggle) return;
+    toggle.classList.toggle('active', _pulseDetailEditing);
+    toggle.setAttribute('aria-pressed', String(_pulseDetailEditing));
+    toggle.title = _pulseDetailEditing
+        ? 'Pulse picking is on — choose a pulse to divide, or Done to exit'
+        : 'Pick a pulse to divide into sub-hits';
+}
+
+/** Closes Pulse Detail mode and returns the master lane to normal step editing. */
+function closePulseDetailEditor() {
+    if (!_pulseDetailEditing) return;
+    _pulseDetailEditing = false;
+    if (_pulseDetailLane && _pulseDetailState) {
+        buildMultiVoiceLane(_pulseDetailLane, _pulseDetailState);
+    }
+}
+
+if (typeof document !== 'undefined') {
+    // Clicking outside the editor/pulse grid dismisses the editor. Clicks on
+    // the toggle or on a master pulse are left for their own handlers.
+    document.addEventListener('pointerdown', (event) => {
+        if (!_pulseDetailEditing || !_pulseDetailLane || !_pulseDetailState) return;
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('.pulse-editor-panel')) return;
+        if (target.closest('#pulseDetailToggleBtn')) return;
+        const masterGrid = _pulseDetailLane.container;
+        if (masterGrid && target.closest('.step-btn.master-btn') && masterGrid.contains(target)) return;
+        closePulseDetailEditor();
+    }, true);
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !_pulseDetailEditing) return;
+        if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+        event.preventDefault();
+        closePulseDetailEditor();
+    });
+}
+
+/** Moves the selected pulse by a signed step, wrapping around the frame. */
+function navigatePulseDetail(lane, state, direction) {
+    const teeth = Math.max(1, state.mainTeeth || 1);
+    _pulseDetailPulse = ((_pulseDetailPulse + direction) % teeth + teeth) % teeth;
+    buildMultiVoiceLane(lane, state);
+}
+
 /**
  * Experimental Pulse Detail editor (master lane only).
  *
- * Pick one master pulse, choose how many equal slots it splits into, then tap
- * sub-slots per master voice. Slot 0 is the pulse onset (the existing master
- * step); slots 1..d-1 are extra hits inside the pulse. The subdivision repeats
- * every master cycle and never changes the frame or other lanes.
+ * Opened from the Master toolbar's `÷ Pulse` toggle. Pick one master pulse in
+ * the lane or the mini cycle strip, choose how many equal slots it splits into,
+ * then tap sub-slots per master voice. Slot 0 is the pulse onset (the existing
+ * master step); slots 1..d-1 are extra hits inside the pulse.
  */
-function buildPulseDetailPanel(lane, state) {
+function buildPulseEditor(lane, state) {
     const teeth = Math.max(1, state.mainTeeth || 1);
     if (!Number.isInteger(_pulseDetailPulse) || _pulseDetailPulse < 0 || _pulseDetailPulse >= teeth) {
         _pulseDetailPulse = 0;
@@ -1178,50 +1246,80 @@ function buildPulseDetailPanel(lane, state) {
     lane.voices.forEach((voice) => ensureSubMask(voice, teeth));
 
     const panel = document.createElement('div');
-    panel.className = 'pulse-detail-panel';
+    panel.className = 'pulse-editor-panel';
     panel.dataset.pulseIndex = String(pulse);
     panel.dataset.division = String(division);
-    panel.setAttribute('aria-label', 'Pulse detail');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', `Pulse ${pulse + 1} detail`);
 
     const header = document.createElement('div');
-    header.className = 'pulse-detail-header';
+    header.className = 'pulse-editor-header';
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'pulse-editor-title-wrap';
     const title = document.createElement('span');
-    title.className = 'pulse-detail-title';
-    title.textContent = 'Pulse Detail';
-    const hint = document.createElement('span');
-    hint.className = 'pulse-detail-hint';
-    hint.textContent = 'Divide one master pulse into equal sub-hits — cycle length and other lanes stay the same';
-    header.append(title, hint);
+    title.className = 'pulse-editor-title';
+    title.textContent = `Pulse ${pulse + 1}`;
+    const of = document.createElement('span');
+    of.className = 'pulse-editor-of';
+    of.textContent = `of ${teeth}`;
+    titleWrap.append(title, of);
+    const actions = document.createElement('div');
+    actions.className = 'pulse-editor-actions';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'pulse-editor-nav';
+    prevBtn.textContent = '‹';
+    prevBtn.title = 'Previous pulse';
+    prevBtn.setAttribute('aria-label', 'Previous pulse');
+    prevBtn.addEventListener('click', () => navigatePulseDetail(lane, state, -1));
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'pulse-editor-nav';
+    nextBtn.textContent = '›';
+    nextBtn.title = 'Next pulse';
+    nextBtn.setAttribute('aria-label', 'Next pulse');
+    nextBtn.addEventListener('click', () => navigatePulseDetail(lane, state, 1));
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'pulse-editor-done';
+    doneBtn.textContent = 'Done';
+    doneBtn.addEventListener('click', closePulseDetailEditor);
+    actions.append(prevBtn, nextBtn, doneBtn);
+    header.append(titleWrap, actions);
+
+    // Mini cycle strip — a spatial pulse picker that keeps the selected pulse
+    // in context even when the sheet covers the master lane on mobile.
+    const strip = document.createElement('div');
+    strip.className = 'pulse-editor-strip';
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', 'Choose master pulse');
+    for (let i = 0; i < teeth; i++) {
+        const d = pulseDivision(state, i);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pulse-strip-btn'
+            + (i === pulse ? ' active' : '')
+            + (d > 1 ? ' has-division' : '');
+        b.dataset.pulse = String(i);
+        b.textContent = String(i + 1);
+        b.title = d > 1 ? `Pulse ${i + 1} (divided ÷${d})` : `Pulse ${i + 1}`;
+        b.setAttribute('aria-pressed', String(i === pulse));
+        if (d > 1) b.dataset.division = String(d);
+        b.addEventListener('click', () => {
+            _pulseDetailPulse = i;
+            buildMultiVoiceLane(lane, state);
+        });
+        strip.appendChild(b);
+    }
 
     const controls = document.createElement('div');
-    controls.className = 'pulse-detail-controls';
-
-    const pulseField = document.createElement('label');
-    pulseField.className = 'pulse-detail-field';
-    const pulseLabel = document.createElement('span');
-    pulseLabel.textContent = 'Pulse';
-    const pulseSelect = document.createElement('select');
-    pulseSelect.className = 'pulse-detail-pulse-select';
-    pulseSelect.setAttribute('aria-label', 'Choose master pulse to divide');
-    for (let i = 0; i < teeth; i++) {
-        const opt = document.createElement('option');
-        opt.value = String(i);
-        opt.textContent = `${i + 1}${pulseDivision(state, i) > 1 ? ` (÷${pulseDivision(state, i)})` : ''}`;
-        pulseSelect.appendChild(opt);
-    }
-    pulseSelect.value = String(pulse);
-    pulseSelect.addEventListener('change', () => {
-        _pulseDetailPulse = Math.max(0, Math.min(teeth - 1, parseInt(pulseSelect.value, 10) || 0));
-        buildMultiVoiceLane(lane, state);
-    });
-    pulseField.append(pulseLabel, pulseSelect);
-
+    controls.className = 'pulse-editor-controls';
     const divisionGroup = document.createElement('div');
-    divisionGroup.className = 'pulse-detail-divisions';
+    divisionGroup.className = 'pulse-editor-divisions';
     divisionGroup.setAttribute('role', 'group');
     divisionGroup.setAttribute('aria-label', 'Divide selected pulse into equal slots');
     const divisionLabel = document.createElement('span');
-    divisionLabel.className = 'pulse-detail-field-label';
+    divisionLabel.className = 'pulse-editor-field-label';
     divisionLabel.textContent = 'Divide';
     divisionGroup.appendChild(divisionLabel);
     for (let n = 1; n <= MAX_PULSE_DIVISION; n++) {
@@ -1240,35 +1338,33 @@ function buildPulseDetailPanel(lane, state) {
         });
         divisionGroup.appendChild(btn);
     }
-
     const readout = document.createElement('span');
-    readout.className = 'pulse-detail-readout';
-    if (division === 1) {
-        readout.textContent = `Pulse ${pulse + 1} of ${teeth} · undivided`;
-    } else {
-        readout.textContent = `Pulse ${pulse + 1} of ${teeth} · ÷${division} · extra slots at +${Array.from({ length: division - 1 }, (_, i) => formatSubOffset(i + 1, division)).join(', +')} of the pulse`;
-    }
-    controls.append(pulseField, divisionGroup, readout);
+    readout.className = 'pulse-editor-readout';
+    readout.textContent = division === 1
+        ? 'Undivided · one slot at the pulse onset'
+        : `Extra slots at +${Array.from({ length: division - 1 }, (_, i) => formatSubOffset(i + 1, division)).join(', +')} of the pulse`;
+    controls.append(divisionGroup, readout);
 
     const voices = document.createElement('div');
-    voices.className = 'pulse-detail-voices';
+    voices.className = 'pulse-editor-voices';
     if (lane.voices.length === 0) {
         const empty = document.createElement('span');
-        empty.className = 'pulse-detail-empty';
+        empty.className = 'pulse-editor-empty';
         empty.textContent = 'Add a master voice to place sub-hits.';
         voices.appendChild(empty);
     }
     const cycle = masterVisibleCycle(lane, state);
     lane.voices.forEach((voice, vi) => {
         const row = document.createElement('div');
-        row.className = 'pulse-detail-voice-row';
+        row.className = 'pulse-editor-voice-row';
         row.dataset.voiceIndex = String(vi);
         const label = document.createElement('span');
-        label.className = 'pulse-detail-voice-label';
-        label.textContent = `Voice ${vi + 1}`;
+        label.className = 'pulse-editor-voice-label';
+        label.textContent = `V${vi + 1}`;
+        label.title = `Voice ${vi + 1}`;
         label.style.color = lane.color;
         const slots = document.createElement('div');
-        slots.className = 'pulse-detail-slots';
+        slots.className = 'pulse-editor-slots';
         slots.style.setProperty('--pulse-slot-count', String(division));
         const onsetIndex = cycle * teeth + pulse;
         const mask = subMaskAt(voice, pulse);
@@ -1302,16 +1398,33 @@ function buildPulseDetailPanel(lane, state) {
         voices.appendChild(row);
     });
 
-    panel.append(header, controls, voices);
+    panel.append(header, strip, controls, voices);
     return panel;
 }
 
-/** Updates the Pulse Detail panel's active slots (and master sub-ticks) after a cycle switch. */
+/** Positions the desktop popover under the selected pulse and beside it. */
+function positionPulseEditor(panel, lane) {
+    const anchor = lane.voices[0]?.buttons?.[_pulseDetailPulse];
+    if (!anchor || !lane.container) return;
+    const containerRect = lane.container.getBoundingClientRect();
+    const anchorRect = anchor.getBoundingClientRect();
+    const containerW = lane.container.clientWidth || containerRect.width || 600;
+    const panelW = Math.min(480, Math.max(240, Math.round(containerW - 16)));
+    const half = panelW / 2;
+    const center = anchorRect.left - containerRect.left + anchorRect.width / 2;
+    const clamped = Math.max(half + 8, Math.min(containerW - half - 8, center));
+    panel.style.setProperty('--pulse-editor-width', `${panelW}px`);
+    panel.style.setProperty('--pulse-editor-x', `${Math.round(clamped)}px`);
+    panel.style.setProperty('--pulse-editor-y', `${Math.round(anchorRect.bottom - containerRect.top + 10)}px`);
+    panel.style.setProperty('--pulse-editor-arrow-x', `${Math.round(center - (clamped - half))}px`);
+}
+
+/** Updates the editor's active slots (and master sub-ticks) after a cycle switch. */
 function refreshPulseDetailStates(lane, state) {
     if (lane.channelPrefix !== 'master' || !state) return;
     const teeth = Math.max(1, state.mainTeeth || 1);
     const cycle = masterVisibleCycle(lane, state);
-    lane.voices.forEach((voice, vi) => {
+    lane.voices.forEach((voice) => {
         voice.buttons.forEach((btn, pulse) => {
             if (!btn) return;
             const firstTick = btn.querySelector('.pulse-subtick');
@@ -1321,12 +1434,12 @@ function refreshPulseDetailStates(lane, state) {
             }
         });
     });
-    const panel = lane.container?.querySelector('.pulse-detail-panel');
+    const panel = lane.container?.querySelector('.pulse-editor-panel');
     if (!panel) return;
     const pulse = Number(panel.dataset.pulseIndex) || 0;
     const division = pulseDivision(state, pulse);
     const onsetIndex = cycle * teeth + pulse;
-    panel.querySelectorAll('.pulse-detail-voice-row').forEach((row) => {
+    panel.querySelectorAll('.pulse-editor-voice-row').forEach((row) => {
         const vi = Number(row.dataset.voiceIndex) || 0;
         const voice = lane.voices[vi];
         if (!voice) return;
@@ -1340,9 +1453,9 @@ function refreshPulseDetailStates(lane, state) {
     });
 }
 
-/** Lights the current sub-slot in the Pulse Detail panel during playback. */
+/** Lights the current sub-slot in the pulse editor during playback. */
 export function updatePulseDetailPlayback(state, lanes, pulseIndex, slot) {
-    const panel = lanes?.master?.container?.querySelector('.pulse-detail-panel');
+    const panel = lanes?.master?.container?.querySelector('.pulse-editor-panel');
     if (!panel) return;
     panel.querySelectorAll('.pulse-slot-btn.is-playing').forEach((btn) => btn.classList.remove('is-playing'));
     if ((Number(panel.dataset.pulseIndex) || 0) !== pulseIndex) return;
@@ -1351,6 +1464,7 @@ export function updatePulseDetailPlayback(state, lanes, pulseIndex, slot) {
 
 /** Builds all voice rows for a multi-voice lane. */
 function buildMultiVoiceLane(lane, state) {
+    if (state) lane._state = state;
     const activeSelect = document.activeElement;
     const activeSelectId = (activeSelect && activeSelect.tagName === 'SELECT' && lane.container.contains(activeSelect)) ? activeSelect.id : null;
     unobserveGroupingWraps(lane.container);
@@ -1389,10 +1503,19 @@ function buildMultiVoiceLane(lane, state) {
         lane.container.appendChild(row);
     });
 
-    // Master lane gets the experimental Pulse Detail editor below its voices:
-    // pick a pulse, divide it into equal sub-slots, and place per-voice sub-hits.
+    // Master lane: pulse-picking mode + contextual pulse editor. The editor is
+    // only mounted while editing, anchored under the selected pulse on desktop
+    // and presented as a bottom sheet on narrow viewports via CSS.
     if (lane.channelPrefix === 'master' && state) {
-        lane.container.appendChild(buildPulseDetailPanel(lane, state));
+        _pulseDetailLane = lane;
+        _pulseDetailState = state;
+        lane.container.classList.toggle('pulse-detail-editing', _pulseDetailEditing);
+        syncPulseDetailToggle();
+        if (_pulseDetailEditing) {
+            const editor = buildPulseEditor(lane, state);
+            lane.container.appendChild(editor);
+            positionPulseEditor(editor, lane);
+        }
     }
 
     // Grouping lanes wrap at group boundaries; measure each row now that it is
@@ -2115,6 +2238,24 @@ function createSoloMuteControls(channel, idSolo, idMute, { solo = true, compact 
  * rail. Multi-voice lanes get theirs per voice inside buildVoiceButtons.
  */
 export function wireLaneMixButtons(lanes, channels) {
+    const pulseToggle = document.getElementById('pulseDetailToggleBtn');
+    if (pulseToggle && !pulseToggle.dataset.pulseDetailWired) {
+        pulseToggle.dataset.pulseDetailWired = '1';
+        pulseToggle.addEventListener('click', () => {
+            const lane = lanes.master;
+            const st = lane?._state || _pulseDetailState;
+            if (!st) return;
+            _pulseDetailEditing = !_pulseDetailEditing;
+            _pulseDetailState = st;
+            if (_pulseDetailEditing) {
+                const teeth = Math.max(1, st.mainTeeth || 1);
+                if (!Number.isInteger(_pulseDetailPulse) || _pulseDetailPulse < 0 || _pulseDetailPulse >= teeth) {
+                    _pulseDetailPulse = 0;
+                }
+            }
+            buildMultiVoiceLane(lane, st);
+        });
+    }
     const mountFor = (lane) =>
         laneToolbarRoot(lane)?.querySelector('.lane-actions');
     const add = (lane, channel, idSolo, idMute, mountSel) => {

@@ -4968,7 +4968,7 @@
         .master-pattern-controls .meter-master-select select {
             width: 100%;
         }
-        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn) {
+        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn) {
             flex: 0 0 auto;
             margin: 0;
             padding: 0 6px;
@@ -5672,68 +5672,180 @@
         }
 
 /* ── Pulse Detail (experimental per-pulse subdivision) ────────────────── */
-        .pulse-detail-panel {
+        .pulse-detail-toggle-btn.active {
+            background: var(--accent-a);
+            border-color: #ffffff;
+            color: var(--accent-a-fg);
+            box-shadow: 0 0 8px rgba(255, 145, 0, 0.55);
+        }
+        /* While Pulse Detail mode is on, master step buttons are pulse pickers. */
+        .pulse-detail-editing .step-btn.master-btn {
+            cursor: crosshair;
+        }
+        .pulse-detail-editing .step-btn.master-btn.is-pulse-selected {
+            border-color: #ff9100 !important;
+            box-shadow: 0 0 0 2px rgba(255, 145, 0, 0.55), 0 0 12px rgba(255, 145, 0, 0.55) !important;
+            z-index: 2;
+        }
+
+        /* Desktop anchored popover */
+        .pulse-editor-panel {
+            position: absolute;
+            left: var(--pulse-editor-x, 50%);
+            top: var(--pulse-editor-y, 0);
+            width: var(--pulse-editor-width, min(480px, calc(100vw - 24px)));
+            transform: translateX(-50%);
+            z-index: 40;
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            width: 100%;
+            gap: 10px;
+            padding: 12px 14px;
+            border: 1px solid #3d3d4f;
+            border-radius: 8px;
+            background: #12121a;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 145, 0, 0.12);
             box-sizing: border-box;
-            margin-top: 4px;
-            padding: 10px 12px;
-            border: 1px solid var(--panel-border);
-            border-radius: 6px;
-            background: linear-gradient(180deg, rgba(255, 145, 0, 0.06), rgba(16, 16, 23, 0.96));
         }
-        .pulse-detail-header {
+        .pulse-editor-panel::before {
+            content: '';
+            position: absolute;
+            top: -7px;
+            left: var(--pulse-editor-arrow-x, 50%);
+            width: 12px;
+            height: 12px;
+            transform: translateX(-50%) rotate(45deg);
+            background: #12121a;
+            border-left: 1px solid #3d3d4f;
+            border-top: 1px solid #3d3d4f;
+            border-radius: 2px 0 0 0;
+            pointer-events: none;
+        }
+        .pulse-editor-header {
             display: flex;
-            flex-wrap: wrap;
-            align-items: baseline;
-            gap: 4px 10px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
         }
-        .pulse-detail-title {
-            font-size: 11px;
+        .pulse-editor-title-wrap {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+            min-width: 0;
+        }
+        .pulse-editor-title {
+            font-size: 12px;
             font-weight: 800;
-            letter-spacing: 0.7px;
+            letter-spacing: 0.6px;
             text-transform: uppercase;
             color: #ffb866;
+            white-space: nowrap;
         }
-        .pulse-detail-hint {
+        .pulse-editor-of {
             font-size: 10px;
             font-weight: 600;
             color: #8f8f9e;
+            white-space: nowrap;
         }
-        .pulse-detail-controls {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px 14px;
-        }
-        .pulse-detail-field {
+        .pulse-editor-actions {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-            color: #b8b8c5;
+            gap: 4px;
+            flex: 0 0 auto;
         }
-        .pulse-detail-pulse-select {
-            background: var(--input-bg);
-            color: var(--input-fg);
-            border: 1px solid var(--input-border);
+        .pulse-editor-nav,
+        .pulse-editor-done {
+            height: 26px;
             border-radius: 4px;
-            padding: 4px 6px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: var(--btn-fg);
             font-size: 11px;
             font-weight: 700;
-        }
-        .pulse-detail-divisions {
+            cursor: pointer;
             display: inline-flex;
             align-items: center;
+            justify-content: center;
+        }
+        .pulse-editor-nav {
+            width: 28px;
+            font-size: 16px;
+            line-height: 1;
+            padding: 0;
+        }
+        .pulse-editor-done {
+            padding: 0 10px;
+            margin-left: 4px;
+            background: var(--accent-a);
+            border-color: #ffffff;
+            color: var(--accent-a-fg);
+        }
+        .pulse-editor-nav:hover {
+            border-color: #ffffff;
+        }
+        .pulse-editor-done:hover {
+            filter: brightness(1.08);
+        }
+        .pulse-editor-strip {
+            display: flex;
             flex-wrap: wrap;
             gap: 4px;
         }
-        .pulse-detail-field-label {
+        .pulse-strip-btn {
+            flex: 1 1 26px;
+            min-width: 26px;
+            max-width: 40px;
+            height: 26px;
+            padding: 0;
+            border-radius: 4px;
+            border: 1px solid var(--step-border);
+            background: var(--step-bg);
+            color: var(--step-fg);
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            position: relative;
+        }
+        .pulse-strip-btn:hover {
+            border-color: #ffffff;
+        }
+        .pulse-strip-btn.has-division {
+            color: #ffd9a8;
+            border-color: rgba(255, 145, 0, 0.55);
+        }
+        .pulse-strip-btn.has-division::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: 3px;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            background: #ff9100;
+            box-shadow: 0 0 4px rgba(255, 145, 0, 0.9);
+        }
+        .pulse-strip-btn.active {
+            background: var(--accent-a);
+            border-color: #ffffff;
+            color: var(--accent-a-fg);
+            box-shadow: 0 0 8px rgba(255, 145, 0, 0.55);
+        }
+        .pulse-strip-btn.active.has-division::after {
+            background: #12121a;
+            box-shadow: none;
+        }
+        .pulse-editor-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .pulse-editor-divisions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .pulse-editor-field-label {
             font-size: 10px;
             font-weight: 800;
             letter-spacing: 0.5px;
@@ -5742,7 +5854,7 @@
             margin-right: 2px;
         }
         .pulse-division-btn {
-            min-width: 30px;
+            min-width: 32px;
             padding: 4px 7px;
             border-radius: 4px;
             border: 1px solid var(--btn-border);
@@ -5753,7 +5865,7 @@
             cursor: pointer;
         }
         .pulse-division-btn:hover {
-            border-color: #fff;
+            border-color: #ffffff;
         }
         .pulse-division-btn.active {
             background: var(--accent-a);
@@ -5761,30 +5873,30 @@
             color: var(--accent-a-fg);
             box-shadow: 0 0 8px rgba(255, 145, 0, 0.55);
         }
-        .pulse-detail-readout {
+        .pulse-editor-readout {
             font-size: 10px;
             font-weight: 600;
             color: #9a9aa8;
         }
-        .pulse-detail-voices {
+        .pulse-editor-voices {
             display: flex;
             flex-direction: column;
             gap: 6px;
         }
-        .pulse-detail-voice-row {
+        .pulse-editor-voice-row {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             min-width: 0;
         }
-        .pulse-detail-voice-label {
-            flex: 0 0 64px;
+        .pulse-editor-voice-label {
+            flex: 0 0 26px;
             font-size: 10px;
             font-weight: 800;
             letter-spacing: 0.4px;
             text-transform: uppercase;
         }
-        .pulse-detail-slots {
+        .pulse-editor-slots {
             display: grid;
             grid-template-columns: repeat(var(--pulse-slot-count, 1), minmax(0, 1fr));
             gap: 4px;
@@ -5792,7 +5904,7 @@
             min-width: 0;
         }
         .pulse-slot-btn {
-            height: 28px;
+            height: 30px;
             min-width: 0;
             padding: 0 4px;
             border-radius: 4px;
@@ -5821,7 +5933,7 @@
         .pulse-slot-btn.is-playing:not(.active) {
             background: color-mix(in srgb, var(--current) 16%, var(--step-bg));
         }
-        .pulse-detail-empty {
+        .pulse-editor-empty {
             font-size: 10px;
             font-style: italic;
             color: #9a9aa8;
@@ -5848,4 +5960,62 @@
         .pulse-subtick.is-hit {
             background: #ffe1b8;
             box-shadow: 0 0 4px rgba(255, 145, 0, 0.9);
+        }
+
+        /* Narrow viewports: present the same editor as a bottom sheet above
+           the transport bar so there is never a cramped floating popover. */
+        @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
+            .pulse-editor-panel {
+                position: fixed;
+                left: 50%;
+                top: auto;
+                bottom: max(10px, env(safe-area-inset-bottom));
+                width: min(480px, calc(100vw - 16px)) !important;
+                max-height: min(70vh, 520px);
+                overflow-y: auto;
+                z-index: 80;
+                padding: 12px;
+                box-shadow: 0 12px 40px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 145, 0, 0.2);
+            }
+            .pulse-editor-panel::before {
+                display: none;
+            }
+            .pulse-editor-strip {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                padding-bottom: 2px;
+                scrollbar-width: none;
+            }
+            .pulse-editor-strip::-webkit-scrollbar {
+                display: none;
+            }
+            .pulse-strip-btn {
+                flex: 0 0 28px;
+                max-width: none;
+            }
+            .pulse-division-btn {
+                min-width: 30px;
+                padding: 4px 6px;
+            }
+            .pulse-slot-btn {
+                height: 34px;
+            }
+        }
+
+        /* Keep the Master heading controls on one row at the narrower desktop
+           breakpoints now that the `÷ Pulse` toggle joined the toolbar. */
+        .master-pattern-controls .lane-toolbar {
+            gap: 2px;
+        }
+        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn) {
+            padding-left: 4px;
+            padding-right: 4px;
+        }
+        .master-pattern-controls #pulseDetailToggleBtn {
+            min-width: 44px;
+            letter-spacing: -0.2px;
+        }
+        .master-pattern-controls .group-nudge-control,
+        .master-pattern-controls .cycle-nav {
+            gap: 2px;
         }

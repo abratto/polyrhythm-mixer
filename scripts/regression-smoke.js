@@ -1348,7 +1348,7 @@ async function run() {
             {
                 const masterPanel = await page.locator('#masterPatternControls .lane-toolbar').evaluate(el => {
                     const rect = el.getBoundingClientRect();
-                    const items = [...el.querySelectorAll('.meter-master-select, .lane-edit-controls button, #clearMasterBtn, .group-nudge-control, .lane-view-actions')];
+                    const items = [...el.querySelectorAll('.meter-master-select, .lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn, .group-nudge-control, .lane-view-actions')];
                     const rows = [];
                     let unnecessaryWrap = false;
                     const availableWidth = el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) -
