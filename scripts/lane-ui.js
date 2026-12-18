@@ -784,8 +784,41 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     mixGroup.appendChild(clrBtn);
     if (voice.channel) mountSoloMute(voice.channel);
 
+    // Per-voice Pulse Detail entry (master voices only): lives in this voice's
+    // collapsible Pattern controls because editing is scoped to this voice.
+    let pulseDetailBtn = null;
+    if (lane.channelPrefix === 'master' && state) {
+        pulseDetailBtn = document.createElement('button');
+        pulseDetailBtn.type = 'button';
+        pulseDetailBtn.className = 'edit-btn edit-btn-sm pulse-detail-toggle-btn';
+        pulseDetailBtn.dataset.voiceIndex = String(voiceIndex);
+        pulseDetailBtn.textContent = '÷ Pulse';
+        pulseDetailBtn.setAttribute('aria-pressed', 'false');
+        pulseDetailBtn.addEventListener('click', () => {
+            const st = lane._state || state;
+            if (!st) return;
+            const sameVoice = _pulseDetailEditing && normalizePulseDetailVoiceIndex(lane) === voiceIndex;
+            if (sameVoice) {
+                _pulseDetailEditing = false;
+            } else {
+                _pulseDetailEditing = true;
+                _pulseDetailVoiceIndex = voiceIndex;
+                _pulseDetailState = st;
+                _pulseDetailLane = lane;
+                const teeth = Math.max(1, st.mainTeeth || 1);
+                if (!Number.isInteger(_pulseDetailPulse) || _pulseDetailPulse < 0 || _pulseDetailPulse >= teeth) {
+                    _pulseDetailPulse = 0;
+                }
+            }
+            buildMultiVoiceLane(lane, st);
+        });
+    }
+
     // Assemble pattern group (edit ops + nudge).
-    if (editControls) patternGroup.appendChild(editControls);
+    if (editControls) {
+        if (pulseDetailBtn) editControls.appendChild(pulseDetailBtn);
+        patternGroup.appendChild(editControls);
+    }
     if (nudgeControl) patternGroup.appendChild(nudgeControl);
 
     // Track-level controls for a multi-voice lane (currently the grouping lanes'
@@ -1203,15 +1236,18 @@ function masterVisibleCycle(lane, state) {
     return ((raw % cycles) + cycles) % cycles;
 }
 
-/** Syncs the Master toolbar's `÷ Pulse` toggle with the editing mode. */
+/** Syncs every master voice's `÷ Pulse` button with the editing mode/scope. */
 function syncPulseDetailToggle() {
-    const toggle = document.getElementById('pulseDetailToggleBtn');
-    if (!toggle) return;
-    toggle.classList.toggle('active', _pulseDetailEditing);
-    toggle.setAttribute('aria-pressed', String(_pulseDetailEditing));
-    toggle.title = _pulseDetailEditing
-        ? 'Pulse picking is on — choose a pulse to divide, or Done to exit'
-        : 'Pick a pulse to divide into sub-hits';
+    const scoped = _pulseDetailLane ? normalizePulseDetailVoiceIndex(_pulseDetailLane) : 0;
+    document.querySelectorAll('.pulse-detail-toggle-btn').forEach((btn) => {
+        const vi = Number(btn.dataset.voiceIndex) || 0;
+        const active = _pulseDetailEditing && vi === scoped;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+        btn.title = active
+            ? `Pulse detail editing is on for Voice ${vi + 1} — click to exit`
+            : `Pick a pulse to divide into sub-hits for Voice ${vi + 1}`;
+    });
 }
 
 /** Closes Pulse Detail mode and returns the master lane to normal step editing. */
@@ -1233,9 +1269,8 @@ if (typeof document !== 'undefined') {
         const target = event.target;
         if (!(target instanceof Element)) return;
         if (target.closest('.pulse-editor-panel')) return;
-        if (target.closest('#pulseDetailToggleBtn')) return;
-        const masterGrid = _pulseDetailLane.container;
-        if (masterGrid && masterGrid.contains(target)) return;
+        if (target.closest('.pulse-detail-toggle-btn')) return;
+        if (target.closest('#masterGrid')) return;
         closePulseDetailEditor();
     });
     document.addEventListener('keydown', (event) => {
@@ -1351,28 +1386,16 @@ function buildPulseEditor(lane, state) {
         return panel;
     }
 
-    // Voice scope tabs: the editor always edits exactly one voice at a time.
+    // Show only the voice currently in scope — the editor never lists other
+    // voices' controls. Clicking a pulse in another voice row (or its ÷ Pulse
+    // button) switches the editor to that voice.
     const scope = document.createElement('div');
-    scope.className = 'pulse-editor-voice-tabs';
-    scope.setAttribute('role', 'group');
-    scope.setAttribute('aria-label', 'Voice to edit');
-    const scopeLabel = document.createElement('span');
-    scopeLabel.className = 'pulse-editor-field-label';
-    scopeLabel.textContent = 'Voice';
-    scope.appendChild(scopeLabel);
-    lane.voices.forEach((v, index) => {
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'pulse-voice-tab' + (index === vi ? ' active' : '');
-        tab.textContent = `V${index + 1}`;
-        tab.title = `Edit Voice ${index + 1}`;
-        tab.setAttribute('aria-pressed', String(index === vi));
-        tab.addEventListener('click', () => {
-            _pulseDetailVoiceIndex = index;
-            buildMultiVoiceLane(lane, state);
-        });
-        scope.appendChild(tab);
-    });
+    scope.className = 'pulse-editor-voice-scope';
+    const scopeName = document.createElement('span');
+    scopeName.className = 'pulse-editor-voice-current';
+    scopeName.textContent = `Voice ${vi + 1}`;
+    scopeName.style.color = lane.color;
+    scope.appendChild(scopeName);
 
     const controls = document.createElement('div');
     controls.className = 'pulse-editor-controls';
@@ -2307,24 +2330,6 @@ function createSoloMuteControls(channel, idSolo, idMute, { solo = true, compact 
  * rail. Multi-voice lanes get theirs per voice inside buildVoiceButtons.
  */
 export function wireLaneMixButtons(lanes, channels) {
-    const pulseToggle = document.getElementById('pulseDetailToggleBtn');
-    if (pulseToggle && !pulseToggle.dataset.pulseDetailWired) {
-        pulseToggle.dataset.pulseDetailWired = '1';
-        pulseToggle.addEventListener('click', () => {
-            const lane = lanes.master;
-            const st = lane?._state || _pulseDetailState;
-            if (!st) return;
-            _pulseDetailEditing = !_pulseDetailEditing;
-            _pulseDetailState = st;
-            if (_pulseDetailEditing) {
-                const teeth = Math.max(1, st.mainTeeth || 1);
-                if (!Number.isInteger(_pulseDetailPulse) || _pulseDetailPulse < 0 || _pulseDetailPulse >= teeth) {
-                    _pulseDetailPulse = 0;
-                }
-            }
-            buildMultiVoiceLane(lane, st);
-        });
-    }
     const mountFor = (lane) =>
         laneToolbarRoot(lane)?.querySelector('.lane-actions');
     const add = (lane, channel, idSolo, idMute, mountSel) => {

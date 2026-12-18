@@ -4968,7 +4968,7 @@
         .master-pattern-controls .meter-master-select select {
             width: 100%;
         }
-        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn) {
+        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn) {
             flex: 0 0 auto;
             margin: 0;
             padding: 0 6px;
@@ -6007,13 +6007,9 @@
         .master-pattern-controls .lane-toolbar {
             gap: 2px;
         }
-        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn) {
+        .master-pattern-controls :is(.lane-edit-controls button, #clearMasterBtn) {
             padding-left: 4px;
             padding-right: 4px;
-        }
-        .master-pattern-controls #pulseDetailToggleBtn {
-            min-width: 44px;
-            letter-spacing: -0.2px;
         }
         .master-pattern-controls .group-nudge-control,
         .master-pattern-controls .cycle-nav {
@@ -6021,33 +6017,17 @@
         }
 
 
-        /* Voice scope tabs + single-voice slot row in the pulse editor */
-        .pulse-editor-voice-tabs {
+        /* Currently scoped voice + single-voice slot row in the pulse editor */
+        .pulse-editor-voice-scope {
             display: flex;
-            flex-wrap: wrap;
             align-items: center;
-            gap: 4px;
+            gap: 6px;
         }
-        .pulse-voice-tab {
-            min-width: 34px;
-            height: 26px;
-            padding: 0 8px;
-            border-radius: 4px;
-            border: 1px solid var(--btn-border);
-            background: var(--btn-bg);
-            color: var(--btn-fg);
+        .pulse-editor-voice-current {
             font-size: 11px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .pulse-voice-tab:hover {
-            border-color: #ffffff;
-        }
-        .pulse-voice-tab.active {
-            background: color-mix(in srgb, var(--accent-a) 55%, var(--btn-bg));
-            border-color: #ffffff;
-            color: #ffffff;
-            box-shadow: 0 0 6px color-mix(in srgb, var(--accent-a) 35%, transparent);
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
         }
         .pulse-editor-panel > .pulse-editor-slots {
             width: 100%;

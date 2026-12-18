@@ -1348,7 +1348,7 @@ async function run() {
             {
                 const masterPanel = await page.locator('#masterPatternControls .lane-toolbar').evaluate(el => {
                     const rect = el.getBoundingClientRect();
-                    const items = [...el.querySelectorAll('.meter-master-select, .lane-edit-controls button, #clearMasterBtn, #pulseDetailToggleBtn, .group-nudge-control, .lane-view-actions')];
+                    const items = [...el.querySelectorAll('.meter-master-select, .lane-edit-controls button, #clearMasterBtn, .group-nudge-control, .lane-view-actions')];
                     const rows = [];
                     let unnecessaryWrap = false;
                     const availableWidth = el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) -
@@ -1415,7 +1415,7 @@ async function run() {
                 const expandedLayout = await toggles.nth(index).evaluate(button => {
                     const rail = button.closest('.lane-label-area');
                     const rect = rail.getBoundingClientRect();
-                    const flowSelector = '.identity-group, .lane-volume, .expanded-mix-actions, .voice-edit-controls button, .voice-nudge-control, .grouping-controls .control-group, .lane-header-view-actions';
+                    const flowSelector = '.identity-group, .lane-volume, .expanded-mix-actions, .voice-edit-controls button, .pulse-detail-toggle-btn, .voice-nudge-control, .grouping-controls .control-group, .lane-header-view-actions';
                     const flowItems = [...rail.querySelectorAll(flowSelector)]
                         .filter(item => item.getBoundingClientRect().width > 0)
                         .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order));
