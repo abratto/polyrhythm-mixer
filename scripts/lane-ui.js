@@ -16,7 +16,7 @@ import { populateInstrumentSelect, bindSoloMute } from './audio.js';
 import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProjectedVoice } from './projection.js';
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
-    ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
+    ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
     subMaskAt, hasSubHit, toggleSubHit
 } from './pulse-detail.js';
 
@@ -1424,6 +1424,18 @@ function buildPulseEditor(lane, state) {
         });
         divisionGroup.appendChild(btn);
     }
+    const applyAllBtn = document.createElement('button');
+    applyAllBtn.type = 'button';
+    applyAllBtn.className = 'pulse-apply-all-btn';
+    applyAllBtn.textContent = `All pulses ÷${division}`;
+    applyAllBtn.title = `Apply ÷${division} to all ${teeth} pulses of Voice ${vi + 1}`;
+    const allSameDivision = voice.pulseDivisions.every(d => d === division);
+    applyAllBtn.disabled = allSameDivision;
+    applyAllBtn.addEventListener('click', () => {
+        applyVoicePulseDivision(voice, teeth, division);
+        buildMultiVoiceLane(lane, state);
+    });
+    divisionGroup.appendChild(applyAllBtn);
     const readout = document.createElement('span');
     readout.className = 'pulse-editor-readout';
     readout.textContent = division === 1

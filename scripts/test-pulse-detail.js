@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
-    subMaskAt, hasSubHit, toggleSubHit
+    subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision
 } from './pulse-detail.js';
 import { migratePayload } from './share.js';
 
@@ -42,6 +42,21 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     resetVoicePulseDetail(voice, 3);
     assert.deepEqual(voice.pulseDivisions, [1, 1, 1]);
     assert.deepEqual(voice.subMask, [0, 0, 0]);
+}
+
+// Applying one division to every pulse only touches that voice and clamps hits.
+{
+    const voice = { pulseDivisions: [2, 1, 4], subMask: [0, 0, 10], selected: [true, true, true] };
+    applyVoicePulseDivision(voice, 3, 3);
+    assert.deepEqual(voice.pulseDivisions, [3, 3, 3]);
+    assert.deepEqual(voice.subMask, [0, 0, 2], 'Only sub-bits legal in ÷3 survive.');
+    applyVoicePulseDivision(voice, 3, 1);
+    assert.deepEqual(voice.pulseDivisions, [1, 1, 1]);
+    assert.deepEqual(voice.subMask, [0, 0, 0]);
+    assert.deepEqual(voice.selected, [true, true, true], 'Applying a division never changes pulse onsets.');
+    const fresh = applyVoicePulseDivision({}, 2, 4);
+    assert.deepEqual(fresh.pulseDivisions, [4, 4]);
+    assert.deepEqual(fresh.subMask, [0, 0]);
 }
 
 // Voices are independent: subdividing one does not touch another.

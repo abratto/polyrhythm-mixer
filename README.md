@@ -48,7 +48,7 @@ All sounds are synthesized in real-time:
 6. **Layer voices** — Click + Voice on the Master lane for layered master patterns; each grouping lane is a voice of its own
 7. **Extend phrases** — Set a grouping lane's Phrase Length (or the Master) to 2–8 cycles for longer repeating patterns
 8. **Choose sounds** — Each lane and voice has its own instrument select, volume, solo, and mute
-9. **Divide a pulse (experimental)** — Expand a Master voice's **▸** rail and click **÷ Pulse**, then click a pulse in that voice's row to open its editor (a popover beside the pulse on desktop, a bottom sheet on phones). Choose ÷2–÷8 and tap sub-slots for that one voice (slot 0 is the pulse onset; `+1/3`, `+2/3`, … are extra hits inside the pulse). Click another voice's pulse or its ÷ Pulse button to switch scope; use the mini cycle strip or ‹ › to switch pulses; **Done** exits pulse-picking mode. Sub-hits repeat each master cycle and are stored per voice.
+9. **Divide a pulse (experimental)** — Expand a Master voice's **▸** rail and click **÷ Pulse**, then click a pulse in that voice's row to open its editor (a popover beside the pulse on desktop, a bottom sheet on phones). Choose ÷2–÷8 and tap sub-slots for that one voice (slot 0 is the pulse onset; `+1/3`, `+2/3`, … are extra hits inside the pulse). Use **All pulses ÷N** to apply the active division to every pulse of that voice at once (÷1 resets them all to undivided). Click another voice's pulse or its ÷ Pulse button to switch scope; use the mini cycle strip or ‹ › to switch pulses; **Done** exits pulse-picking mode. Sub-hits repeat each master cycle and are stored per voice.
 10. **Save or Share** — Save stores rhythms locally; Share copies a URL encoding the full state
 
 ## Groupings & Offsets

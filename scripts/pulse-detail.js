@@ -66,6 +66,19 @@ export function resetVoicePulseDetail(voice, mainTeeth) {
     return voice;
 }
 
+/** Applies one division count to every pulse of a voice, clamping existing
+ * sub-hit bits to the new slot count. Does not create new sub-hits. */
+export function applyVoicePulseDivision(voice, mainTeeth, division) {
+    if (!voice) return voice;
+    ensureVoicePulseDetail(voice, mainTeeth);
+    const d = clampPulseDivision(division);
+    for (let p = 0; p < voice.pulseDivisions.length; p++) {
+        voice.pulseDivisions[p] = d;
+        voice.subMask[p] = clampSubMask(voice.subMask[p], d);
+    }
+    return voice;
+}
+
 /** Resizes a voice's pulse detail with the frame, preserving existing values. */
 export function resizeVoicePulseDetail(voice, mainTeeth) {
     return ensureVoicePulseDetail(voice, mainTeeth);
