@@ -13,7 +13,7 @@
  */
 
 import { getActivePhraseStep } from './math.js';
-import { pulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
+import { voicePulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
 import { triggerInstrument } from './instruments.js';
 import { isAnyChannelSoloed } from './channels.js';
 
@@ -60,7 +60,6 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
     }
     if (masterStep !== lsa.master) {
         const pulse = ((stepIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
-        const division = pulseDivision(state, pulse);
         lanes.master.voices.forEach((voice, vi) => {
             const ch = channels.masterVoices[vi];
             if (!ch) return;
@@ -68,7 +67,9 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
             if (voice.selected[masterStep]) {
                 playSingleChannel(state, ch, globalVolume, hitTime);
             }
-            // Extra pulse-detail sub-hits at (pulse + k/d) of the cycle
+            // Extra pulse-detail sub-hits at (pulse + k/d) of the cycle. Each
+            // voice owns its own pulse divisions, so new voices stay atomic.
+            const division = voicePulseDivision(voice, pulse);
             if (division > 1 && stepDuration > 0) {
                 const mask = subMaskAt(voice, pulse);
                 for (let k = 1; k < division; k++) {

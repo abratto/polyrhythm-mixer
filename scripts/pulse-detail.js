@@ -1,19 +1,21 @@
 /**
- * pulse-detail.js — Per-pulse subdivision metadata and helpers.
+ * pulse-detail.js — Per-voice, per-pulse subdivision metadata and helpers.
  *
- * The master cycle's finest grid is the master pulse (mainTeeth ticks per
- * cycle). Pulse detail adds a local grid *inside* each pulse:
+ * The master cycle's finest shared grid is the master pulse (mainTeeth ticks
+ * per cycle). Pulse detail adds a local grid *inside* each pulse, independently
+ * for every master voice:
  *
- *   - state.pulseDivisions[p] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
+ *   - voice.pulseDivisions[p] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
  *   - voice.subMask[p]        = bitmask of extra hits at sub-slots 1..d-1
  *
- * Slot 0 of every pulse is the existing pulse onset (voice.selected). The
- * subdivision does NOT change the cycle length, the master pulse grid, or any
- * other lane's timing: an extra hit at slot k of pulse p sounds at
+ * Slot 0 of every pulse is the existing pulse onset (voice.selected). A new
+ * voice starts with every pulse undivided (`pulseDivisions` all 1, `subMask`
+ * all 0). The subdivision does NOT change the cycle length, the master pulse
+ * grid, or any other lane's timing: an extra hit at slot k of pulse p sounds at
  * (p + k/d) / mainTeeth of the master cycle.
  *
- * Subdivisions repeat each master cycle (they are properties of the pulse grid,
- * not of a phrase cycle).
+ * Subdivisions repeat each master cycle (they are properties of the voice's
+ * pulse grid, not of a phrase cycle).
  */
 
 export const MAX_PULSE_DIVISION = 8;
@@ -25,25 +27,12 @@ export function clampPulseDivision(value) {
     return Math.min(MAX_PULSE_DIVISION, n);
 }
 
-/** Division count for one pulse of the master cycle (defensive for old states). */
-export function pulseDivision(state, pulseIndex) {
-    const arr = state?.pulseDivisions;
+/** Division count for one pulse of a voice's master cycle (defensive for old voices). */
+export function voicePulseDivision(voice, pulseIndex) {
+    const arr = voice?.pulseDivisions;
     if (!Array.isArray(arr) || !arr.length) return 1;
     const i = ((pulseIndex % arr.length) + arr.length) % arr.length;
     return clampPulseDivision(arr[i] ?? 1);
-}
-
-/** Resizes state.pulseDivisions to the current frame, preserving existing values. */
-export function resizePulseDivisions(state) {
-    const teeth = Math.max(0, state?.mainTeeth || 0);
-    const prev = Array.isArray(state?.pulseDivisions) ? state.pulseDivisions : [];
-    state.pulseDivisions = Array.from({ length: teeth }, (_, i) => clampPulseDivision(prev[i] ?? 1));
-}
-
-/** Resets every pulse of the frame to an undivided pulse. */
-export function resetPulseDivisions(state) {
-    const teeth = Math.max(0, state?.mainTeeth || 0);
-    state.pulseDivisions = new Array(teeth).fill(1);
 }
 
 /** Keeps only the sub-hit bits that live inside a pulse divided into `division`. */
@@ -54,21 +43,32 @@ export function clampSubMask(mask, division) {
     return (Number(mask) | 0) & allowed;
 }
 
-/** Ensures a master voice has a sub-hit mask array for the current frame. */
-export function ensureSubMask(voice, mainTeeth) {
-    if (!voice) return [];
+/** Ensures a master voice has sub-hit and pulse-division arrays for the current frame. */
+export function ensureVoicePulseDetail(voice, mainTeeth) {
+    if (!voice) return voice;
     const teeth = Math.max(0, mainTeeth || 0);
-    if (!Array.isArray(voice.subMask)) {
-        voice.subMask = new Array(teeth).fill(0);
-        return voice.subMask;
+    const prevDiv = Array.isArray(voice.pulseDivisions) ? voice.pulseDivisions : [];
+    voice.pulseDivisions = Array.from({ length: teeth }, (_, i) => clampPulseDivision(prevDiv[i] ?? 1));
+    const prevMask = Array.isArray(voice.subMask) ? voice.subMask : [];
+    voice.subMask = Array.from({ length: teeth }, (_, i) => Number(prevMask[i]) | 0);
+    for (let p = 0; p < teeth; p++) {
+        voice.subMask[p] = clampSubMask(voice.subMask[p], voice.pulseDivisions[p]);
     }
-    if (voice.subMask.length === teeth) return voice.subMask;
-    const prev = voice.subMask;
-    voice.subMask = Array.from({ length: teeth }, (_, i) => {
-        const raw = Number(prev[i]) | 0;
-        return raw > 0 ? raw : 0;
-    });
-    return voice.subMask;
+    return voice;
+}
+
+/** Clears a voice's pulse detail to an atomic pulse (every pulse undivided, no sub-hits). */
+export function resetVoicePulseDetail(voice, mainTeeth) {
+    if (!voice) return voice;
+    const teeth = Math.max(0, mainTeeth || 0);
+    voice.pulseDivisions = new Array(teeth).fill(1);
+    voice.subMask = new Array(teeth).fill(0);
+    return voice;
+}
+
+/** Resizes a voice's pulse detail with the frame, preserving existing values. */
+export function resizeVoicePulseDetail(voice, mainTeeth) {
+    return ensureVoicePulseDetail(voice, mainTeeth);
 }
 
 /** Sub-hit bitmask for a pulse (0 when absent). */
@@ -89,23 +89,4 @@ export function hasSubHit(mask, slot) {
 export function toggleSubHit(mask, slot) {
     if (!Number.isInteger(slot) || slot < 1) return mask;
     return (Number(mask) | 0) ^ (1 << slot);
-}
-
-/** Clears sub-hit bits beyond a pulse's current division for every voice. */
-export function normalizeSubMasks(voices, state) {
-    const teeth = Math.max(0, state?.mainTeeth || 0);
-    (voices || []).forEach((voice) => {
-        const masks = ensureSubMask(voice, teeth);
-        for (let p = 0; p < teeth; p++) {
-            masks[p] = clampSubMask(masks[p], pulseDivision(state, p));
-        }
-    });
-}
-
-/** Resets all sub-hit masks on master voices to zero. */
-export function clearAllSubMasks(voices, mainTeeth) {
-    (voices || []).forEach((voice) => {
-        const masks = ensureSubMask(voice, mainTeeth);
-        masks.fill(0);
-    });
 }

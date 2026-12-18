@@ -5,20 +5,21 @@
  * can share their configurations. Supports versioned payloads with automatic
  * migration from older formats, and fails silently on invalid data.
  *
- * Payload structure (v7):
- *   { v: 7, m: { A, B, masterPhrase, ... }, p: { m: [voice...], gl: [lane...], pd: [...] }, c: { driver, ... } }
+ * Payload structure (v8):
+ *   { v: 8, m: { A, B, masterPhrase, ... }, p: { m: [voice...], gl: [lane...] }, c: { driver, ... } }
  *
- * v7 adds optional master pulse detail: `pd` holds per-pulse subdivision
- * counts and master voices may carry `sm` (per-pulse sub-hit bitmasks).
- * Migration: v0-v6 payloads are automatically converted to v7 on load.
+ * v8 stores pulse detail per master voice: a voice may carry `pd` (per-pulse
+ * subdivision counts) and `sm` (per-pulse sub-hit bitmasks). v7 payloads with
+ * a shared top-level `p.pd` are migrated by copying that grid into each voice.
+ * Migration: v0-v7 payloads are automatically converted to v8 on load.
  * Future versions (v > current) are rejected.
  */
 
 import { lcm } from './math.js';
 import { serializeGroupingLanes, restoreGroupingLanes } from './grouping-lanes.js';
-import { clampPulseDivision, clampSubMask, pulseDivision, resetPulseDivisions } from './pulse-detail.js';
+import { clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
 
-const SHARE_VERSION = 7;
+const SHARE_VERSION = 8;
 
 // Meter values accepted on restore. Keep in sync with the #rhythmA / #rhythmB
 // option lists in index.html so shared/saved rhythms don't silently downgrade
@@ -163,6 +164,9 @@ function serializeVoice(voice, channel) {
     };
 
     if (voice.nudgeOffset) serialized.n = voice.nudgeOffset;
+    if (Array.isArray(voice.pulseDivisions) && voice.pulseDivisions.some(d => clampPulseDivision(d) > 1)) {
+        serialized.pd = voice.pulseDivisions.map(clampPulseDivision);
+    }
     if (Array.isArray(voice.subMask) && voice.subMask.some(mask => (Number(mask) | 0) !== 0)) {
         serialized.sm = voice.subMask.map(mask => Number(mask) | 0);
     }
@@ -175,13 +179,6 @@ function serializeVoice(voice, channel) {
  * Includes meter settings, phrase patterns, lane patterns, and channel audio settings.
  */
 function serializeState({ state, ui, lanes, channels }) {
-    const patterns = {
-        m: lanes.master.voices.map((v, i) => serializeVoice(v, channels.masterVoices[i])),
-        gl: serializeGroupingLanes(serializeVoice)
-    };
-    if (Array.isArray(state.pulseDivisions) && state.pulseDivisions.some(d => clampPulseDivision(d) > 1)) {
-        patterns.pd = state.pulseDivisions.map(clampPulseDivision);
-    }
     return {
         v: SHARE_VERSION,
         m: {
@@ -193,7 +190,10 @@ function serializeState({ state, ui, lanes, channels }) {
             tempo: state.tempo,
             masterVolume: Number.parseInt(ui.masterVolumeSlider.value, 10)
         },
-        p: patterns,
+        p: {
+            m: lanes.master.voices.map((v, i) => serializeVoice(v, channels.masterVoices[i])),
+            gl: serializeGroupingLanes(serializeVoice)
+        },
         c: {
             driver: {
                 s: channels.driver.sound,
@@ -431,6 +431,24 @@ function migrateV6toV7(payload) {
     return payload;
 }
 
+/** v7 → v8: pulse detail moved from one shared `p.pd` grid to per-voice `pd`
+ * arrays. A v7 payload's shared grid applies to every master voice it had. */
+function migrateV7toV8(payload) {
+    const p = payload.p;
+    if (p && typeof p === 'object') {
+        const shared = Array.isArray(p.pd) ? p.pd : null;
+        if (Array.isArray(p.m)) {
+            p.m.forEach(voice => {
+                if (!voice || typeof voice !== 'object') return;
+                if (!Array.isArray(voice.pd) && shared) voice.pd = shared.slice();
+            });
+        }
+        delete p.pd;
+    }
+    payload.v = 8;
+    return payload;
+}
+
 /**
  * Runs the appropriate migration functions based on the payload version.
  * Throws if the payload is invalid or from a future (unsupported) version.
@@ -468,6 +486,11 @@ export function migratePayload(payload) {
     // v6 → v7 (optional master pulse subdivisions and sub-hit masks)
     if (payload.v === 6) {
         payload = migrateV6toV7(payload);
+    }
+
+    // v7 → v8 (shared pulse grid → per-voice pulse detail)
+    if (payload.v === 7) {
+        payload = migrateV7toV8(payload);
     }
 
     // Reject payloads from future versions
@@ -548,7 +571,6 @@ function restoreFromPayload(payload, deps) {
     ui.masterPhraseCycles.value = String(state.masterPhraseCycles);
 
     updateDerivedState(state);
-    resetPulseDivisions(state);
     if (updateBeatSchemeSummary) updateBeatSchemeSummary();
 
     state.phaseA = 0;
@@ -570,13 +592,6 @@ function restoreFromPayload(payload, deps) {
 
     updatePhaseUI(state, ui);
     resetPatterns(state, lanes);
-    // Pulse detail is restored after resetPatterns (which resets the grid to
-    // undivided pulses) and before master voices are rebuilt with their masks.
-    if (Array.isArray(payload.p?.pd)) {
-        payload.p.pd.slice(0, state.mainTeeth).forEach((value, i) => {
-            state.pulseDivisions[i] = clampPulseDivision(value);
-        });
-    }
 
     if (payload.p && typeof payload.p === 'object') {
          // Multi-voice lanes: restore each voice
@@ -585,13 +600,19 @@ function restoreFromPayload(payload, deps) {
               // Clear existing voices and rebuild from payload
              lane.voices.length = 0;
              voiceData.forEach((vd) => {
-                 const voice = { selected: [], subMask: [], buttons: [], nudgeOffset: 0, channel: null, _channelState: vd };
+                 const voice = { selected: [], pulseDivisions: [], subMask: [], buttons: [], nudgeOffset: 0, channel: null, _channelState: vd };
                  voice.selected = new Array(lane.count()).fill(false);
                  applySelectedIndexes(voice.selected, vd.s);
-                 voice.subMask = new Array(state.mainTeeth).fill(0);
+                 resetVoicePulseDetail(voice, state.mainTeeth);
+                 if (Array.isArray(vd.pd)) {
+                     vd.pd.slice(0, state.mainTeeth).forEach((value, i) => {
+                         voice.pulseDivisions[i] = clampPulseDivision(value);
+                     });
+                 }
+                 ensureVoicePulseDetail(voice, state.mainTeeth);
                  if (Array.isArray(vd.sm)) {
                      vd.sm.slice(0, state.mainTeeth).forEach((mask, i) => {
-                         voice.subMask[i] = clampSubMask(mask, pulseDivision(state, i));
+                         voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
                      });
                  }
                  voice.nudgeOffset = clampInteger(vd.n, 0, Math.max(0, voice.selected.length - 1)) ?? 0;

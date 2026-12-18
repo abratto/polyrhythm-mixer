@@ -6,7 +6,6 @@
  * Derived values are recalculated whenever the user changes A, B, or phrase cycles.
  */
 import { lcm } from './math.js';
-import { resizePulseDivisions } from './pulse-detail.js';
 
 /**
  * Creates the initial state object from current UI element values.
@@ -29,8 +28,6 @@ export function createState(ui) {
         teethA: 0,          // mainTeeth / A — teeth on wheel A
         teethB: 0,          // mainTeeth / B — teeth on wheel B
         masterPhraseSteps: 0, // total steps in master phrase (mainTeeth × masterPhraseCycles)
-        // Per-pulse subdivision counts for the master cycle (1 = undivided).
-        pulseDivisions: [],
         fullPatternCycles: 0, // LCM of master + grouping lane cycle lengths
 
         // Animation state
@@ -86,7 +83,6 @@ export function updateDerivedState(state) {
     state.teethB = state.mainTeeth / state.B;
 
     state.masterPhraseSteps = state.mainTeeth * state.masterPhraseCycles;
-    resizePulseDivisions(state);
 
     // Grouping-lane cycle lengths are folded in by grouping-lanes.js after this.
     state.fullPatternCycles = state.masterPhraseCycles;

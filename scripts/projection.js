@@ -7,7 +7,7 @@
  * mapped onto master-pulse positions. Master voices also include pulse-detail
  * sub-hits at fractional pulse positions (pulse + k/division).
  */
-import { pulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
+import { voicePulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
 
 let _state = null;
 let _lanes = null;
@@ -63,7 +63,7 @@ export function computeProjectedTicks(state, lane, voice) {
             if (voice.selected[i]) ticks.push(i % mainTeeth);
         }
         for (let pulse = 0; pulse < mainTeeth; pulse++) {
-            const division = pulseDivision(state, pulse);
+            const division = voicePulseDivision(voice, pulse);
             if (division <= 1) continue;
             const mask = subMaskAt(voice, pulse);
             for (let k = 1; k < division; k++) {

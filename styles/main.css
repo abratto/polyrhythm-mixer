@@ -6019,3 +6019,37 @@
         .master-pattern-controls .cycle-nav {
             gap: 2px;
         }
+
+
+        /* Voice scope tabs + single-voice slot row in the pulse editor */
+        .pulse-editor-voice-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .pulse-voice-tab {
+            min-width: 34px;
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: var(--btn-fg);
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pulse-voice-tab:hover {
+            border-color: #ffffff;
+        }
+        .pulse-voice-tab.active {
+            background: color-mix(in srgb, var(--accent-a) 55%, var(--btn-bg));
+            border-color: #ffffff;
+            color: #ffffff;
+            box-shadow: 0 0 6px color-mix(in srgb, var(--accent-a) 35%, transparent);
+        }
+        .pulse-editor-panel > .pulse-editor-slots {
+            width: 100%;
+            margin-top: 2px;
+        }

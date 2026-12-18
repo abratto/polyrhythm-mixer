@@ -18,7 +18,7 @@ The **audio clock drives the visual**. The master wheel angle is computed from t
 - **Grouping voice lanes** — The Master lane plus a dynamic list of grouping lanes (equal divisions of the master cycle). Each lane is one voice, shows one step per group, and has its own grouping selector; **+ Voice** adds a new lane and **×** removes one
 - **Independent groupings** — Each lane defaults to the chosen polyrhythm (e.g. 6 against 4 → 6- and 4-group lanes) and can be repointed at any divisor of the master cycle (including a single group) without affecting the others
 - **Grouping offset** — Each group cell is subdivided into its pulses; the **Offset** nudge shifts where the grouping starts within its group (e.g. the four distinct 3-against-4s of a 3-against-4 frame)
-- **Pulse detail (experimental)** — Turn on **÷ Pulse** in the Master controls, pick any master pulse in the lane (or the editor's mini cycle strip), and divide it into 2–8 equal sub-slots. Place extra sub-hits per master voice inside that pulse; the cycle length, frame, and other lanes stay unchanged.
+- **Pulse detail (experimental)** — Turn on **÷ Pulse** in the Master controls, pick any master pulse in the lane (or the editor's mini cycle strip), and divide it into 2–8 equal sub-slots. The editor is scoped to one master voice at a time (use the V tabs or click that voice's pulse); newly added master voices start atomic with every pulse undivided. The cycle length, frame, and other lanes stay unchanged.
 - **Per-lane controls** — Instrument select, volume, solo, and mute are colocated with each sequencer
 - **Master Beat reference strip** — 4/4 click track displayed alongside the polyrhythm beat scheme
 - **Gear visualization** — Grey 4/4 spokes, pink (A) and cyan (B) meter spokes, and magenta overlap where they land on the same tooth; colored dots mark active pulse positions
@@ -48,7 +48,7 @@ All sounds are synthesized in real-time:
 6. **Layer voices** — Click + Voice on the Master lane for layered master patterns; each grouping lane is a voice of its own
 7. **Extend phrases** — Set a grouping lane's Phrase Length (or the Master) to 2–8 cycles for longer repeating patterns
 8. **Choose sounds** — Each lane and voice has its own instrument select, volume, solo, and mute
-9. **Divide a pulse (experimental)** — Click **÷ Pulse** in the Master controls, then click a master pulse to open its editor (a popover beside the pulse on desktop, a bottom sheet on phones). Choose ÷2–÷8 and tap sub-slots per voice (slot 0 is the pulse onset; `+1/3`, `+2/3`, … are extra hits inside the pulse). Use the mini cycle strip or ‹ › to switch pulses; **Done** exits pulse-picking mode. Sub-hits repeat each master cycle.
+9. **Divide a pulse (experimental)** — Click **÷ Pulse** in the Master controls, then click a master pulse in a voice's row to open that voice's editor (a popover beside the pulse on desktop, a bottom sheet on phones). Choose ÷2–÷8 and tap sub-slots for that one voice (slot 0 is the pulse onset; `+1/3`, `+2/3`, … are extra hits inside the pulse). Click another voice's pulse or use the V tabs to switch voices; use the mini cycle strip or ‹ › to switch pulses; **Done** exits pulse-picking mode. Sub-hits repeat each master cycle and are stored per voice.
 10. **Save or Share** — Save stores rhythms locally; Share copies a URL encoding the full state
 
 ## Groupings & Offsets
@@ -68,7 +68,7 @@ Offset is per lane, so different lanes can sit at different phases. A grouping o
 
 ## Share Links & Versioning
 
-Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v7). v7 adds optional pulse-detail data (`pd` subdivisions and voice `sm` sub-hit masks); older saves load with undivided pulses. Saved rhythms use the same format in localStorage.
+Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v8). v8 stores optional pulse detail per master voice (`pd` subdivisions and `sm` sub-hit masks); v7's shared grid migrates by copying it into each of its master voices, and older saves load with undivided pulses. Saved rhythms use the same format in localStorage.
 
 ## Technical Notes
 
