@@ -9,7 +9,8 @@
  * so the visual speed is: radiansPerSecond = BPM × π/2 / 60.
  */
 import { getActivePhraseStep, getMeshedWheelAngle } from './math.js';
-import { updateVoiceStepsForCycle } from './lanes.js';
+import { updateVoiceStepsForCycle, updatePulseDetailPlayback } from './lanes.js';
+import { pulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
 import { getPolyrhythmDescription } from './state.js';
 import { getProjectedVoice, projectedRotationAngle } from './projection.js';
 
@@ -57,17 +58,27 @@ function resolveCanvasColor(color) {
 }
 
 /** Checksums of every lane's selection so layer/sprite caches invalidate on edits. */
-function computePatternChecksum(lanes) {
+function computePatternChecksum(state, lanes) {
     let h = 0;
     const addLane = (voices, mult) => {
         voices.forEach((voice, vi) => {
             for (let i = 0; i < voice.selected.length; i++) {
                 if (voice.selected[i]) h = (h + (i + 1) * (vi + 1) * mult) | 0;
             }
+            if (Array.isArray(voice.subMask)) {
+                voice.subMask.forEach((mask, i) => {
+                    if (mask) h = (h + (mask + 1) * (i + 1) * (vi + 7) * (mult + 2)) | 0;
+                });
+            }
         });
     };
     addLane(lanes.master.voices, 3);
     (lanes.grouping || []).forEach((lane, li) => addLane(lane.voices, 5 + li * 2));
+    if (Array.isArray(state?.pulseDivisions)) {
+        state.pulseDivisions.forEach((d, i) => {
+            if (d > 1) h = (h + d * (i + 1) * 17) | 0;
+        });
+    }
     return h;
 }
 
@@ -1732,6 +1743,17 @@ function drawMasterCycleTimeline(ctx, state, lanes, startX, y, width, cycleProgr
             const x = startX + (i - cycleSlotStart) * pixelPerTooth;
             drawTimelineMarker(ctx, x, y - yOffset, '#ff9100', 'dot', 4);
         }
+        // Pulse-detail extra sub-hits (smaller dots at fractional pulse positions)
+        for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
+            const division = pulseDivision(state, pulse);
+            if (division <= 1) continue;
+            const mask = subMaskAt(voice, pulse);
+            for (let k = 1; k < division; k++) {
+                if (!hasSubHit(mask, k)) continue;
+                const x = startX + (pulse + k / division) * pixelPerTooth;
+                drawTimelineMarker(ctx, x, y - yOffset, '#ffb866', 'dot', 2.5);
+            }
+        }
     });
 
     // Canonical meter pulse steps (diamonds, offset above/below axis) —
@@ -1960,6 +1982,7 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
     // changes), so a frame doesn't allocate them.
     let _cachedVoiceCounts = '';
     let _cachedBaseSig = '';
+    let _lastPulseDetailKey = '';
     let _cachedSigB = '';
     let _sigBaseForB = null;
     let _sigCycleForB = null;
@@ -2116,6 +2139,30 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
         const currentStep = Math.floor(state.mainAngle / stepSize);
         const prevStep = Math.floor(prevMainAngle / stepSize);
         const currentTick = ((currentStep % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
+
+        // Pulse-detail fractional position: track the active sub-slot inside a
+        // subdivided master pulse for live panel highlighting and flash triggers.
+        const tickPosition = state.mainAngle / stepSize;
+        const floorTick = Math.floor(tickPosition);
+        const pulseIndex = ((floorTick % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
+        const pulseFraction = tickPosition - floorTick;
+        const pulseDivisionCount = pulseDivision(state, pulseIndex);
+        const subSlot = pulseDivisionCount > 1
+            ? Math.min(pulseDivisionCount - 1, Math.floor(pulseFraction * pulseDivisionCount))
+            : 0;
+        const detailKey = `${floorTick}:${subSlot}`;
+        if (detailKey !== _lastPulseDetailKey) {
+            _lastPulseDetailKey = detailKey;
+            updatePulseDetailPlayback(state, lanes, pulseIndex, subSlot);
+            if (subSlot > 0) {
+                const bit = 1 << subSlot;
+                lanes.master.voices.forEach((voice) => {
+                    if ((subMaskAt(voice, pulseIndex) & bit) && !voice.channel?.silenced) {
+                        state.flash.custom = 12;
+                    }
+                });
+            }
+        }
         const projected = getProjectedVoice(state, lanes);
         const projectedColor = projected ? resolveCanvasColor(projected.color) : '';
 
@@ -2216,7 +2263,7 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
         // Signature covers every input the layers depend on; a rebuild only
         // happens when one of them actually changes.
         if (_frameNo % 4 === 0) {
-            _cachedPatternChecksum = computePatternChecksum(lanes);
+            _cachedPatternChecksum = computePatternChecksum(state, lanes);
             _cachedDotsSig = computeDotsSignature(state);
             let voiceCounts = String(lanes.master.voices.length);
             for (const lane of (lanes.grouping || [])) voiceCounts += '.' + lane.voices.length;

@@ -14,6 +14,10 @@
 import { isOnQuarter, quarterBeatPeriod } from './math.js';
 import { populateInstrumentSelect, bindSoloMute } from './audio.js';
 import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProjectedVoice } from './projection.js';
+import {
+    MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, pulseDivision, ensureSubMask,
+    subMaskAt, hasSubHit, toggleSubHit, normalizeSubMasks, resetPulseDivisions
+} from './pulse-detail.js';
 
 /**
  * Tracks an in-progress click-drag paint across step buttons. Only one lane
@@ -24,6 +28,10 @@ let _activeDrag = null;
 if (typeof window !== 'undefined') {
     window.addEventListener('pointerup', () => { _activeDrag = null; });
 }
+
+// Which master pulse (0-based) the Pulse Detail editor is focused on. Ephemeral
+// UI state like the drag anchor — not serialized.
+let _pulseDetailPulse = 0;
 
 // Holds the live channels object so lane-rendered Solo/Mute controls can wire
 // themselves to the audio engine. Set once at startup via setMixChannels.
@@ -146,6 +154,7 @@ function attachStepHandlers(btn, lane, voice, index) {
 function createVoice() {
     return {
         selected: [],
+        subMask: [], // per-pulse sub-hit bitmasks (master lane only)
         buttons: [],
         nudgeOffset: 0,
         channel: null // populated by audio.js when voice is added
@@ -168,13 +177,22 @@ function rotatePatternBy(selected, steps) {
 
 function rotateVoicePattern(voice, direction) {
     rotatePatternBy(voice.selected, direction);
+    if (Array.isArray(voice.subMask) && voice.subMask.length) {
+        rotatePatternBy(voice.subMask, direction);
+    }
     voice.nudgeOffset = normalizeNudgeOffset((voice.nudgeOffset || 0) + direction, voice.selected.length);
 }
 
 function resetVoicePattern(voice) {
+    const rotateBoth = (steps) => {
+        rotatePatternBy(voice.selected, steps);
+        if (Array.isArray(voice.subMask) && voice.subMask.length) {
+            rotatePatternBy(voice.subMask, steps);
+        }
+    };
     const nudgeOffset = normalizeNudgeOffset(voice.nudgeOffset || 0, voice.selected.length);
     if (nudgeOffset !== 0) {
-        rotatePatternBy(voice.selected, -nudgeOffset);
+        rotateBoth(-nudgeOffset);
         voice.nudgeOffset = 0;
         return;
     }
@@ -184,7 +202,7 @@ function resetVoicePattern(voice) {
     const firstActiveIndex = voice.selected.findIndex(Boolean);
     if (firstActiveIndex <= 0) return;
 
-    rotatePatternBy(voice.selected, -firstActiveIndex);
+    rotateBoth(-firstActiveIndex);
 }
 
 function nudgeLaneVoices(lane, direction) {
@@ -309,8 +327,11 @@ function ensureGroupNudgeControl(lane, state) {
  *     linked A/B lanes) are owned by grouping-lanes.js.
  */
 export function resetPatterns(state, lanes) {
+    _pulseDetailPulse = 0;
+    resetPulseDivisions(state);
     lanes.master.voices.forEach(v => {
         v.selected = new Array(state.masterPhraseSteps).fill(false);
+        v.subMask = new Array(state.mainTeeth).fill(0);
         v.nudgeOffset = 0;
     });
 
@@ -324,7 +345,7 @@ export function resetPatterns(state, lanes) {
  * Resizes a voice's selected array while preserving existing pattern data.
  * If growing, new slots are empty (false). If shrinking, excess is truncated.
  */
-function resizeVoice(voice, newLength) {
+function resizeVoice(voice, newLength, mainTeeth = 0) {
     const old = voice.selected;
     const resized = new Array(newLength).fill(false);
     const copyCount = Math.min(old.length, newLength);
@@ -332,6 +353,10 @@ function resizeVoice(voice, newLength) {
         resized[i] = old[i];
     }
     voice.selected = resized;
+    if (mainTeeth > 0) {
+        const prevMasks = Array.isArray(voice.subMask) ? voice.subMask : [];
+        voice.subMask = Array.from({ length: mainTeeth }, (_, i) => Number(prevMasks[i]) | 0);
+    }
     voice.nudgeOffset = normalizeNudgeOffset(voice.nudgeOffset || 0, newLength);
 }
 
@@ -342,7 +367,7 @@ function resizeVoice(voice, newLength) {
 export function resizeAllLanes(state, lanes) {
     lanes.master.voices.forEach(v => {
         const oldLen = v.selected.length;
-        resizeVoice(v, state.masterPhraseSteps);
+        resizeVoice(v, state.masterPhraseSteps, state.mainTeeth);
         // Only propagate cycle-0 pattern into newly-grown cycles — never
         // overwrite a cycle the user has already edited.
         if (v.selected.length > oldLen) {
@@ -468,7 +493,32 @@ function applyStepSlices(btn, lane) {
     btn.appendChild(slices);
 }
 
-function createStepButton(lane, voice, i, actualIndex) {
+/**
+ * Draws the mini sub-slot strip inside a master-lane pulse button when that
+ * pulse is subdivided. Slot 0 mirrors the main pulse-onset hit; slots 1..d-1
+ * show extra sub-hits stored in voice.subMask. Other lanes are untouched.
+ */
+function applyPulseSubTicks(btn, lane, voice, pulseIndex, phraseIndex, state) {
+    if (lane.channelPrefix !== 'master' || !state || !state.mainTeeth) return;
+    const pulse = ((pulseIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
+    const division = pulseDivision(state, pulse);
+    if (division <= 1) return;
+    btn.classList.add('has-pulse-subdivision');
+    const ticks = document.createElement('span');
+    ticks.className = 'pulse-subticks';
+    ticks.setAttribute('aria-hidden', 'true');
+    const mask = subMaskAt(voice, pulse);
+    for (let k = 0; k < division; k++) {
+        const tick = document.createElement('span');
+        tick.className = 'pulse-subtick';
+        const on = k === 0 ? !!voice.selected?.[phraseIndex] : hasSubHit(mask, k);
+        if (on) tick.classList.add('is-hit');
+        ticks.appendChild(tick);
+    }
+    btn.appendChild(ticks);
+}
+
+function createStepButton(lane, voice, i, actualIndex, state = null) {
     actualIndex = actualIndex ?? i;
     const btn = document.createElement('button');
     btn.className = `step-btn ${lane.className}`;
@@ -481,6 +531,7 @@ function createStepButton(lane, voice, i, actualIndex) {
         }
     }
     applyStepSlices(btn, lane);
+    applyPulseSubTicks(btn, lane, voice, i, actualIndex, state);
 
     applyGroupClasses(btn, lane, i);
     if (voice.selected[actualIndex]) btn.classList.add('active');
@@ -839,7 +890,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     voice.buttons = [];
     for (let i = 0; i < stepsPerCycle; i++) {
         const actualIndex = totalCycles > 1 ? cycleStart + i : i;
-        const btn = createStepButton(lane, voice, i, actualIndex);
+        const btn = createStepButton(lane, voice, i, actualIndex, state);
         if (lane.groupingOverlay && typeof lane.stepSlices === 'function') {
             const span = lane.stepSlices();
             if (Number.isInteger(span) && span > 0) {
@@ -918,6 +969,8 @@ export function updateVoiceStepsForCycle(lane, state) {
             voice.buttons.push(btn);
         });
     });
+
+    refreshPulseDetailStates(lane, state);
 
     // Update the cycle-nav label text
     const cycleNav = laneToolbarRoot(lane)?.querySelector('.cycle-nav-label');
@@ -1091,6 +1144,211 @@ function unobserveGroupingWraps(container) {
     });
 }
 
+/** Reduces a fraction k/d for compact slot labels. */
+function formatSubOffset(k, d) {
+    let a = k;
+    let b = d;
+    while (b) { const t = a % b; a = b; b = t; }
+    const g = a || 1;
+    return `${k / g}/${d / g}`;
+}
+
+/** Active visible master cycle (safe default for single-cycle phrases). */
+function masterVisibleCycle(lane, state) {
+    const cycles = Math.max(1, state.masterPhraseCycles || 1);
+    const raw = Number.isInteger(lane?._visibleCycle) ? lane._visibleCycle : (state.visibleCycle?.master ?? 0);
+    return ((raw % cycles) + cycles) % cycles;
+}
+
+/**
+ * Experimental Pulse Detail editor (master lane only).
+ *
+ * Pick one master pulse, choose how many equal slots it splits into, then tap
+ * sub-slots per master voice. Slot 0 is the pulse onset (the existing master
+ * step); slots 1..d-1 are extra hits inside the pulse. The subdivision repeats
+ * every master cycle and never changes the frame or other lanes.
+ */
+function buildPulseDetailPanel(lane, state) {
+    const teeth = Math.max(1, state.mainTeeth || 1);
+    if (!Number.isInteger(_pulseDetailPulse) || _pulseDetailPulse < 0 || _pulseDetailPulse >= teeth) {
+        _pulseDetailPulse = 0;
+    }
+    const pulse = _pulseDetailPulse;
+    const division = pulseDivision(state, pulse);
+    lane.voices.forEach((voice) => ensureSubMask(voice, teeth));
+
+    const panel = document.createElement('div');
+    panel.className = 'pulse-detail-panel';
+    panel.dataset.pulseIndex = String(pulse);
+    panel.dataset.division = String(division);
+    panel.setAttribute('aria-label', 'Pulse detail');
+
+    const header = document.createElement('div');
+    header.className = 'pulse-detail-header';
+    const title = document.createElement('span');
+    title.className = 'pulse-detail-title';
+    title.textContent = 'Pulse Detail';
+    const hint = document.createElement('span');
+    hint.className = 'pulse-detail-hint';
+    hint.textContent = 'Divide one master pulse into equal sub-hits — cycle length and other lanes stay the same';
+    header.append(title, hint);
+
+    const controls = document.createElement('div');
+    controls.className = 'pulse-detail-controls';
+
+    const pulseField = document.createElement('label');
+    pulseField.className = 'pulse-detail-field';
+    const pulseLabel = document.createElement('span');
+    pulseLabel.textContent = 'Pulse';
+    const pulseSelect = document.createElement('select');
+    pulseSelect.className = 'pulse-detail-pulse-select';
+    pulseSelect.setAttribute('aria-label', 'Choose master pulse to divide');
+    for (let i = 0; i < teeth; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `${i + 1}${pulseDivision(state, i) > 1 ? ` (÷${pulseDivision(state, i)})` : ''}`;
+        pulseSelect.appendChild(opt);
+    }
+    pulseSelect.value = String(pulse);
+    pulseSelect.addEventListener('change', () => {
+        _pulseDetailPulse = Math.max(0, Math.min(teeth - 1, parseInt(pulseSelect.value, 10) || 0));
+        buildMultiVoiceLane(lane, state);
+    });
+    pulseField.append(pulseLabel, pulseSelect);
+
+    const divisionGroup = document.createElement('div');
+    divisionGroup.className = 'pulse-detail-divisions';
+    divisionGroup.setAttribute('role', 'group');
+    divisionGroup.setAttribute('aria-label', 'Divide selected pulse into equal slots');
+    const divisionLabel = document.createElement('span');
+    divisionLabel.className = 'pulse-detail-field-label';
+    divisionLabel.textContent = 'Divide';
+    divisionGroup.appendChild(divisionLabel);
+    for (let n = 1; n <= MAX_PULSE_DIVISION; n++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pulse-division-btn' + (n === division ? ' active' : '');
+        btn.textContent = `÷${n}`;
+        btn.title = n === 1
+            ? 'Undivided pulse (one slot)'
+            : `Divide this pulse into ${n} equal slots (extra hits at +1/${n} … +${n - 1}/${n})`;
+        btn.setAttribute('aria-pressed', String(n === division));
+        btn.addEventListener('click', () => {
+            state.pulseDivisions[pulse] = clampPulseDivision(n);
+            normalizeSubMasks(lane.voices, state);
+            buildMultiVoiceLane(lane, state);
+        });
+        divisionGroup.appendChild(btn);
+    }
+
+    const readout = document.createElement('span');
+    readout.className = 'pulse-detail-readout';
+    if (division === 1) {
+        readout.textContent = `Pulse ${pulse + 1} of ${teeth} · undivided`;
+    } else {
+        readout.textContent = `Pulse ${pulse + 1} of ${teeth} · ÷${division} · extra slots at +${Array.from({ length: division - 1 }, (_, i) => formatSubOffset(i + 1, division)).join(', +')} of the pulse`;
+    }
+    controls.append(pulseField, divisionGroup, readout);
+
+    const voices = document.createElement('div');
+    voices.className = 'pulse-detail-voices';
+    if (lane.voices.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'pulse-detail-empty';
+        empty.textContent = 'Add a master voice to place sub-hits.';
+        voices.appendChild(empty);
+    }
+    const cycle = masterVisibleCycle(lane, state);
+    lane.voices.forEach((voice, vi) => {
+        const row = document.createElement('div');
+        row.className = 'pulse-detail-voice-row';
+        row.dataset.voiceIndex = String(vi);
+        const label = document.createElement('span');
+        label.className = 'pulse-detail-voice-label';
+        label.textContent = `Voice ${vi + 1}`;
+        label.style.color = lane.color;
+        const slots = document.createElement('div');
+        slots.className = 'pulse-detail-slots';
+        slots.style.setProperty('--pulse-slot-count', String(division));
+        const onsetIndex = cycle * teeth + pulse;
+        const mask = subMaskAt(voice, pulse);
+        for (let k = 0; k < division; k++) {
+            const on = k === 0 ? !!voice.selected[onsetIndex] : hasSubHit(mask, k);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pulse-slot-btn' + (on ? ' active' : '');
+            btn.dataset.pulse = String(pulse);
+            btn.dataset.slot = String(k);
+            btn.textContent = k === 0 ? String(pulse + 1) : `+${formatSubOffset(k, division)}`;
+            btn.title = k === 0
+                ? `Pulse ${pulse + 1} onset (Voice ${vi + 1})`
+                : `Sub-hit at +${formatSubOffset(k, division)} of pulse ${pulse + 1} (Voice ${vi + 1})`;
+            btn.setAttribute('aria-pressed', String(on));
+            btn.setAttribute('aria-label', btn.title);
+            btn.addEventListener('click', () => {
+                if (k === 0) {
+                    const liveCycle = masterVisibleCycle(lane, state);
+                    const idx = liveCycle * teeth + pulse;
+                    if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !voice.selected[idx];
+                } else {
+                    const masks = ensureSubMask(voice, teeth);
+                    masks[pulse] = clampSubMask(toggleSubHit(subMaskAt(voice, pulse), k), division);
+                }
+                buildMultiVoiceLane(lane, state);
+            });
+            slots.appendChild(btn);
+        }
+        row.append(label, slots);
+        voices.appendChild(row);
+    });
+
+    panel.append(header, controls, voices);
+    return panel;
+}
+
+/** Updates the Pulse Detail panel's active slots (and master sub-ticks) after a cycle switch. */
+function refreshPulseDetailStates(lane, state) {
+    if (lane.channelPrefix !== 'master' || !state) return;
+    const teeth = Math.max(1, state.mainTeeth || 1);
+    const cycle = masterVisibleCycle(lane, state);
+    lane.voices.forEach((voice, vi) => {
+        voice.buttons.forEach((btn, pulse) => {
+            if (!btn) return;
+            const firstTick = btn.querySelector('.pulse-subtick');
+            if (firstTick) {
+                const idx = cycle * teeth + pulse;
+                firstTick.classList.toggle('is-hit', !!voice.selected[idx]);
+            }
+        });
+    });
+    const panel = lane.container?.querySelector('.pulse-detail-panel');
+    if (!panel) return;
+    const pulse = Number(panel.dataset.pulseIndex) || 0;
+    const division = pulseDivision(state, pulse);
+    const onsetIndex = cycle * teeth + pulse;
+    panel.querySelectorAll('.pulse-detail-voice-row').forEach((row) => {
+        const vi = Number(row.dataset.voiceIndex) || 0;
+        const voice = lane.voices[vi];
+        if (!voice) return;
+        const mask = subMaskAt(voice, pulse);
+        row.querySelectorAll('.pulse-slot-btn').forEach((btn) => {
+            const slot = Number(btn.dataset.slot) || 0;
+            const on = slot === 0 ? !!voice.selected[onsetIndex] : (slot < division && hasSubHit(mask, slot));
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+        });
+    });
+}
+
+/** Lights the current sub-slot in the Pulse Detail panel during playback. */
+export function updatePulseDetailPlayback(state, lanes, pulseIndex, slot) {
+    const panel = lanes?.master?.container?.querySelector('.pulse-detail-panel');
+    if (!panel) return;
+    panel.querySelectorAll('.pulse-slot-btn.is-playing').forEach((btn) => btn.classList.remove('is-playing'));
+    if ((Number(panel.dataset.pulseIndex) || 0) !== pulseIndex) return;
+    panel.querySelectorAll(`.pulse-slot-btn[data-slot="${slot}"]`).forEach((btn) => btn.classList.add('is-playing'));
+}
+
 /** Builds all voice rows for a multi-voice lane. */
 function buildMultiVoiceLane(lane, state) {
     const activeSelect = document.activeElement;
@@ -1130,6 +1388,12 @@ function buildMultiVoiceLane(lane, state) {
         const row = buildVoiceButtons(lane, voice, idx, state);
         lane.container.appendChild(row);
     });
+
+    // Master lane gets the experimental Pulse Detail editor below its voices:
+    // pick a pulse, divide it into equal sub-slots, and place per-voice sub-hits.
+    if (lane.channelPrefix === 'master' && state) {
+        lane.container.appendChild(buildPulseDetailPanel(lane, state));
+    }
 
     // Grouping lanes wrap at group boundaries; measure each row now that it is
     // in the DOM and keep it in sync on resize.
@@ -1659,6 +1923,7 @@ export function wireLaneClearButtons(lanes, state) {
                 if (lane.isMultiVoice) {
                     lane.voices.forEach(v => {
                         v.selected.fill(false);
+                        if (Array.isArray(v.subMask)) v.subMask.fill(0);
                         v.nudgeOffset = 0;
                     });
                 } else {
@@ -1675,6 +1940,7 @@ function randomizeLane(lane, state) {
     if (lane.isMultiVoice) {
         lane.voices.forEach(v => {
             for (let i = 0; i < v.selected.length; i++) v.selected[i] = Math.random() < 0.4;
+            if (Array.isArray(v.subMask)) v.subMask.fill(0);
         });
     } else {
         for (let i = 0; i < lane.selected.length; i++) lane.selected[i] = Math.random() < 0.4;
@@ -1684,26 +1950,33 @@ function randomizeLane(lane, state) {
 
 /** Reverses every voice's pattern in place. */
 function reverseLane(lane, state) {
-    if (lane.isMultiVoice) lane.voices.forEach(v => v.selected.reverse());
-    else lane.selected.reverse();
+    if (lane.isMultiVoice) {
+        lane.voices.forEach(v => {
+            v.selected.reverse();
+            if (Array.isArray(v.subMask)) v.subMask.reverse();
+        });
+    } else lane.selected.reverse();
     buildLane(lane, state);
 }
 
 /** Replaces a single voice's pattern with a random one (~40% density). */
 function randomizeVoice(lane, voice, state) {
     for (let i = 0; i < voice.selected.length; i++) voice.selected[i] = Math.random() < 0.4;
+    if (Array.isArray(voice.subMask)) voice.subMask.fill(0);
     buildLane(lane, state);
 }
 
 /** Reverses a single voice's pattern in place. */
 function reverseVoice(lane, voice, state) {
     voice.selected.reverse();
+    if (Array.isArray(voice.subMask)) voice.subMask.reverse();
     buildLane(lane, state);
 }
 
 /** Clears a single voice's pattern (all steps off). */
 function clearVoice(lane, voice, state) {
     voice.selected.fill(false);
+    if (Array.isArray(voice.subMask)) voice.subMask.fill(0);
     buildLane(lane, state);
 }
 
@@ -1711,14 +1984,28 @@ function clearVoice(lane, voice, state) {
 let _voiceClipboard = null;
 
 function copyVoice(voice) {
-    _voiceClipboard = [...voice.selected];
+    _voiceClipboard = {
+        selected: [...voice.selected],
+        subMask: Array.isArray(voice.subMask) ? [...voice.subMask] : null
+    };
 }
 
 function pasteVoice(lane, voice, state) {
     if (!_voiceClipboard) return;
+    const src = _voiceClipboard.selected;
     const dst = voice.selected;
-    const len = Math.min(_voiceClipboard.length, dst.length);
-    for (let i = 0; i < len; i++) dst[i] = _voiceClipboard[i];
+    const len = Math.min(src.length, dst.length);
+    for (let i = 0; i < len; i++) dst[i] = src[i];
+    if (Array.isArray(voice.subMask)) {
+        if (_voiceClipboard.subMask) {
+            const masks = voice.subMask;
+            const maskLen = Math.min(masks.length, _voiceClipboard.subMask.length);
+            for (let i = 0; i < maskLen; i++) masks[i] = _voiceClipboard.subMask[i];
+            if (maskLen < masks.length) masks.fill(0, maskLen);
+        } else {
+            voice.subMask.fill(0);
+        }
+    }
     buildLane(lane, state);
 }
 

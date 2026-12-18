@@ -13,6 +13,7 @@
  */
 
 import { getActivePhraseStep } from './math.js';
+import { pulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
 import { triggerInstrument } from './instruments.js';
 import { isAnyChannelSoloed } from './channels.js';
 
@@ -44,7 +45,7 @@ export function isGroupOnset(stepIndex, phase, groupSize) {
  * `state.lastScheduledActive.master` dedups the master lane so consecutive
  * master steps that map to the same phrase step only fire once.
  */
-function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVolume) {
+function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVolume, stepDuration = 0) {
     const lsa = state.lastScheduledActive;
 
     // Master lane. When pinned (followPlayhead === false) the lane locks onto the
@@ -58,10 +59,23 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         masterStep = state.visibleCycle.master * state.mainTeeth + (stepIndex % state.mainTeeth);
     }
     if (masterStep !== lsa.master) {
+        const pulse = ((stepIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
+        const division = pulseDivision(state, pulse);
         lanes.master.voices.forEach((voice, vi) => {
+            const ch = channels.masterVoices[vi];
+            if (!ch) return;
+            // Pulse onset (slot 0)
             if (voice.selected[masterStep]) {
-                const ch = channels.masterVoices[vi];
-                if (ch) playSingleChannel(state, ch, globalVolume, hitTime);
+                playSingleChannel(state, ch, globalVolume, hitTime);
+            }
+            // Extra pulse-detail sub-hits at (pulse + k/d) of the cycle
+            if (division > 1 && stepDuration > 0) {
+                const mask = subMaskAt(voice, pulse);
+                for (let k = 1; k < division; k++) {
+                    if (!hasSubHit(mask, k)) continue;
+                    const subHitTime = hitTime + (k / division) * stepDuration;
+                    playSingleChannel(state, ch, globalVolume, subHitTime);
+                }
             }
         });
         lsa.master = masterStep;
@@ -210,7 +224,7 @@ export function startAudioScheduler(state, lanes, channels, globalVolumeSource) 
 
         for (let s = state.lastScheduledStep + 1; s <= targetStep; s++) {
             const hitTime = state.audioStartTime + s * stepDuration;
-            scheduleStepAudio(state, lanes, channels, s, hitTime, globalVolume);
+            scheduleStepAudio(state, lanes, channels, s, hitTime, globalVolume, stepDuration);
         }
         state.lastScheduledStep = Math.max(state.lastScheduledStep, targetStep);
 

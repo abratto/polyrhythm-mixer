@@ -5670,3 +5670,182 @@
                 padding-bottom: min(65dvh, 560px);
             }
         }
+
+/* ── Pulse Detail (experimental per-pulse subdivision) ────────────────── */
+        .pulse-detail-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 4px;
+            padding: 10px 12px;
+            border: 1px solid var(--panel-border);
+            border-radius: 6px;
+            background: linear-gradient(180deg, rgba(255, 145, 0, 0.06), rgba(16, 16, 23, 0.96));
+        }
+        .pulse-detail-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 4px 10px;
+        }
+        .pulse-detail-title {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            color: #ffb866;
+        }
+        .pulse-detail-hint {
+            font-size: 10px;
+            font-weight: 600;
+            color: #8f8f9e;
+        }
+        .pulse-detail-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 14px;
+        }
+        .pulse-detail-field {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: #b8b8c5;
+        }
+        .pulse-detail-pulse-select {
+            background: var(--input-bg);
+            color: var(--input-fg);
+            border: 1px solid var(--input-border);
+            border-radius: 4px;
+            padding: 4px 6px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .pulse-detail-divisions {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .pulse-detail-field-label {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: #b8b8c5;
+            margin-right: 2px;
+        }
+        .pulse-division-btn {
+            min-width: 30px;
+            padding: 4px 7px;
+            border-radius: 4px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: var(--btn-fg);
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pulse-division-btn:hover {
+            border-color: #fff;
+        }
+        .pulse-division-btn.active {
+            background: var(--accent-a);
+            border-color: #ffffff;
+            color: var(--accent-a-fg);
+            box-shadow: 0 0 8px rgba(255, 145, 0, 0.55);
+        }
+        .pulse-detail-readout {
+            font-size: 10px;
+            font-weight: 600;
+            color: #9a9aa8;
+        }
+        .pulse-detail-voices {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .pulse-detail-voice-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .pulse-detail-voice-label {
+            flex: 0 0 64px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+        }
+        .pulse-detail-slots {
+            display: grid;
+            grid-template-columns: repeat(var(--pulse-slot-count, 1), minmax(0, 1fr));
+            gap: 4px;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .pulse-slot-btn {
+            height: 28px;
+            min-width: 0;
+            padding: 0 4px;
+            border-radius: 4px;
+            border: 1px solid var(--step-border);
+            background: var(--step-bg);
+            color: var(--step-fg);
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            position: relative;
+        }
+        .pulse-slot-btn:hover {
+            border-color: #ffffff;
+        }
+        .pulse-slot-btn.active {
+            background: color-mix(in srgb, var(--accent-a) 55%, var(--step-bg));
+            border-color: #ffffff;
+            color: #ffffff;
+            box-shadow: 0 0 6px color-mix(in srgb, var(--accent-a) 35%, transparent);
+        }
+        .pulse-slot-btn.is-playing {
+            outline: 2px solid var(--current);
+            outline-offset: -2px;
+            box-shadow: 0 0 8px var(--current);
+        }
+        .pulse-slot-btn.is-playing:not(.active) {
+            background: color-mix(in srgb, var(--current) 16%, var(--step-bg));
+        }
+        .pulse-detail-empty {
+            font-size: 10px;
+            font-style: italic;
+            color: #9a9aa8;
+        }
+        .step-btn.has-pulse-subdivision {
+            padding-bottom: 9px;
+        }
+        .pulse-subticks {
+            position: absolute;
+            left: 4px;
+            right: 4px;
+            bottom: 3px;
+            display: flex;
+            gap: 1px;
+            height: 3px;
+            pointer-events: none;
+        }
+        .pulse-subtick {
+            flex: 1 1 0;
+            min-width: 0;
+            border-radius: 1px;
+            background: rgba(255, 255, 255, 0.22);
+        }
+        .pulse-subtick.is-hit {
+            background: #ffe1b8;
+            box-shadow: 0 0 4px rgba(255, 145, 0, 0.9);
+        }

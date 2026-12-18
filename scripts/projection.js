@@ -4,8 +4,10 @@
  * A projected voice is identified by its lane key plus voice index. Grouping
  * lanes use their cycleKey; the Master lane uses 'master'. The projected hits
  * are the voice's selected steps for the currently visible phrase cycle,
- * mapped onto master-pulse positions.
+ * mapped onto master-pulse positions. Master voices also include pulse-detail
+ * sub-hits at fractional pulse positions (pulse + k/division).
  */
+import { pulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
 
 let _state = null;
 let _lanes = null;
@@ -59,6 +61,14 @@ export function computeProjectedTicks(state, lane, voice) {
         const end = Math.min(voice.selected.length, start + mainTeeth);
         for (let i = start; i < end; i++) {
             if (voice.selected[i]) ticks.push(i % mainTeeth);
+        }
+        for (let pulse = 0; pulse < mainTeeth; pulse++) {
+            const division = pulseDivision(state, pulse);
+            if (division <= 1) continue;
+            const mask = subMaskAt(voice, pulse);
+            for (let k = 1; k < division; k++) {
+                if (hasSubHit(mask, k)) ticks.push(pulse + k / division);
+            }
         }
     } else {
         const groupCount = lane.groupCount;

@@ -18,6 +18,7 @@ The **audio clock drives the visual**. The master wheel angle is computed from t
 - **Grouping voice lanes** — The Master lane plus a dynamic list of grouping lanes (equal divisions of the master cycle). Each lane is one voice, shows one step per group, and has its own grouping selector; **+ Voice** adds a new lane and **×** removes one
 - **Independent groupings** — Each lane defaults to the chosen polyrhythm (e.g. 6 against 4 → 6- and 4-group lanes) and can be repointed at any divisor of the master cycle (including a single group) without affecting the others
 - **Grouping offset** — Each group cell is subdivided into its pulses; the **Offset** nudge shifts where the grouping starts within its group (e.g. the four distinct 3-against-4s of a 3-against-4 frame)
+- **Pulse detail (experimental)** — Take any single master pulse and divide it into 2–8 equal sub-slots, then place extra sub-hits per master voice inside that pulse. The cycle length, frame, and other lanes stay unchanged.
 - **Per-lane controls** — Instrument select, volume, solo, and mute are colocated with each sequencer
 - **Master Beat reference strip** — 4/4 click track displayed alongside the polyrhythm beat scheme
 - **Gear visualization** — Grey 4/4 spokes, pink (A) and cyan (B) meter spokes, and magenta overlap where they land on the same tooth; colored dots mark active pulse positions
@@ -47,7 +48,8 @@ All sounds are synthesized in real-time:
 6. **Layer voices** — Click + Voice on the Master lane for layered master patterns; each grouping lane is a voice of its own
 7. **Extend phrases** — Set a grouping lane's Phrase Length (or the Master) to 2–8 cycles for longer repeating patterns
 8. **Choose sounds** — Each lane and voice has its own instrument select, volume, solo, and mute
-9. **Save or Share** — Save stores rhythms locally; Share copies a URL encoding the full state
+9. **Divide a pulse (experimental)** — In the **Pulse Detail** panel under the Master voices, pick a pulse, choose ÷2–÷8, then tap sub-slots per voice (slot 0 is the pulse onset; `+1/3`, `+2/3`, … are extra hits inside the pulse). Sub-hits repeat each master cycle.
+10. **Save or Share** — Save stores rhythms locally; Share copies a URL encoding the full state
 
 ## Groupings & Offsets
 
@@ -66,7 +68,7 @@ Offset is per lane, so different lanes can sit at different phases. A grouping o
 
 ## Share Links & Versioning
 
-Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v6). Saved rhythms use the same format in localStorage.
+Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v7). v7 adds optional pulse-detail data (`pd` subdivisions and voice `sm` sub-hit masks); older saves load with undivided pulses. Saved rhythms use the same format in localStorage.
 
 ## Technical Notes
 
@@ -76,6 +78,7 @@ Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix
 - **Shared synthesis data** — `instrument-data.js` is the single source of truth; both the app and tuner pages import from it
 - **Per-tooth scheduling** — Each tooth in a wheel lane is independently scheduled, selected, and visualized
 - **Grouping scheduling** — Grouping lanes fire on group onsets (`stepIndex ≡ phase mod groupSize`), so any group count — including a single group — fires once per cycle; the playhead derives its active step from the same helper
+- **Pulse-detail scheduling** — A master pulse `p` divided by `d` places sub-hit `k` at `(p + k/d)` pulses; the scheduler offsets sub-hits from the pulse's `hitTime`, and rendering/projection read the same fractional position
 
 ## Running Locally
 
