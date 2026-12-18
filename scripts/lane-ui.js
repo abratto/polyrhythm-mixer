@@ -1436,6 +1436,19 @@ function buildPulseEditor(lane, state) {
         buildMultiVoiceLane(lane, state);
     });
     divisionGroup.appendChild(applyAllBtn);
+    const clearDetailBtn = document.createElement('button');
+    clearDetailBtn.type = 'button';
+    clearDetailBtn.className = 'pulse-clear-detail-btn';
+    clearDetailBtn.textContent = 'Clear detail';
+    clearDetailBtn.title = `Clear every subdivision and sub-hit for Voice ${vi + 1} (keeps pulse onsets)`;
+    const hasPulseDetail = voice.pulseDivisions.some(d => d > 1) ||
+        voice.subMask.some(mask => (Number(mask) | 0) !== 0);
+    clearDetailBtn.disabled = !hasPulseDetail;
+    clearDetailBtn.addEventListener('click', () => {
+        resetVoicePulseDetail(voice, teeth);
+        buildMultiVoiceLane(lane, state);
+    });
+    divisionGroup.appendChild(clearDetailBtn);
     const readout = document.createElement('span');
     readout.className = 'pulse-editor-readout';
     readout.textContent = division === 1
