@@ -5878,24 +5878,6 @@
             font-weight: 600;
             color: #9a9aa8;
         }
-        .pulse-editor-voices {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .pulse-editor-voice-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-        }
-        .pulse-editor-voice-label {
-            flex: 0 0 26px;
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.4px;
-            text-transform: uppercase;
-        }
         .pulse-editor-slots {
             display: grid;
             grid-template-columns: repeat(var(--pulse-slot-count, 1), minmax(0, 1fr));

@@ -1239,7 +1239,8 @@ function masterVisibleCycle(lane, state) {
 /** Syncs every master voice's `÷ Pulse` button with the editing mode/scope. */
 function syncPulseDetailToggle() {
     const scoped = _pulseDetailLane ? normalizePulseDetailVoiceIndex(_pulseDetailLane) : 0;
-    document.querySelectorAll('.pulse-detail-toggle-btn').forEach((btn) => {
+    const root = _pulseDetailLane?.container || document;
+    root.querySelectorAll('.pulse-detail-toggle-btn').forEach((btn) => {
         const vi = Number(btn.dataset.voiceIndex) || 0;
         const active = _pulseDetailEditing && vi === scoped;
         btn.classList.toggle('active', active);
@@ -1477,18 +1478,31 @@ function buildPulseEditor(lane, state) {
         btn.setAttribute('aria-pressed', String(on));
         btn.setAttribute('aria-label', btn.title);
         btn.addEventListener('click', () => {
+            let on;
             if (k === 0) {
                 const liveCycle = masterVisibleCycle(lane, state);
                 const idx = liveCycle * teeth + pulse;
-                if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !voice.selected[idx];
+                if (idx < 0 || idx >= voice.selected.length) return;
+                voice.selected[idx] = !voice.selected[idx];
+                on = voice.selected[idx];
             } else {
                 ensureVoicePulseDetail(voice, teeth);
                 voice.subMask[pulse] = clampSubMask(
                     toggleSubHit(subMaskAt(voice, pulse), k),
                     voicePulseDivision(voice, pulse)
                 );
+                on = hasSubHit(voice.subMask[pulse], k);
             }
-            buildMultiVoiceLane(lane, state);
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+            // Reflect the change on the matching master-lane pulse button
+            // directly — no full lane rebuild is needed for a single slot tap.
+            const stepBtn = voice.buttons?.[pulse];
+            if (stepBtn) {
+                if (k === 0) stepBtn.classList.toggle('active', on);
+                const ticks = stepBtn.querySelectorAll('.pulse-subtick');
+                if (ticks[k]) ticks[k].classList.toggle('is-hit', on);
+            }
         });
         slots.appendChild(btn);
     }
@@ -1548,10 +1562,16 @@ function refreshPulseDetailStates(lane, state) {
 }
 
 /** Lights the current sub-slot in the pulse editor during playback (scoped voice). */
-export function updatePulseDetailPlayback(state, lanes, pulseIndex, pulseFraction = 0) {
+export function updatePulseDetailPlayback(state, lanes, tickPosition = 0) {
+    if (!_pulseDetailEditing) return;
     const master = lanes?.master;
+    const teeth = state?.mainTeeth || 0;
+    if (!teeth) return;
     const panel = master?.container?.querySelector('.pulse-editor-panel');
     if (!panel) return;
+    const floorTick = Math.floor(tickPosition);
+    const pulseIndex = ((floorTick % teeth) + teeth) % teeth;
+    const pulseFraction = tickPosition - floorTick;
     const vi = Number(panel.dataset.voiceIndex) || 0;
     const voice = master.voices?.[vi];
     if (!voice) return;

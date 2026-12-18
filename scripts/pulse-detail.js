@@ -47,12 +47,22 @@ export function clampSubMask(mask, division) {
 export function ensureVoicePulseDetail(voice, mainTeeth) {
     if (!voice) return voice;
     const teeth = Math.max(0, mainTeeth || 0);
-    const prevDiv = Array.isArray(voice.pulseDivisions) ? voice.pulseDivisions : [];
-    voice.pulseDivisions = Array.from({ length: teeth }, (_, i) => clampPulseDivision(prevDiv[i] ?? 1));
-    const prevMask = Array.isArray(voice.subMask) ? voice.subMask : [];
-    voice.subMask = Array.from({ length: teeth }, (_, i) => Number(prevMask[i]) | 0);
+    if (!Array.isArray(voice.pulseDivisions)) voice.pulseDivisions = [];
+    if (!Array.isArray(voice.subMask)) voice.subMask = [];
+    if (voice.pulseDivisions.length !== teeth) {
+        const prevDiv = voice.pulseDivisions;
+        voice.pulseDivisions = new Array(teeth);
+        for (let i = 0; i < teeth; i++) voice.pulseDivisions[i] = clampPulseDivision(prevDiv[i] ?? 1);
+    }
+    if (voice.subMask.length !== teeth) {
+        const prevMask = voice.subMask;
+        voice.subMask = new Array(teeth);
+        for (let i = 0; i < teeth; i++) voice.subMask[i] = Number(prevMask[i]) | 0;
+    }
     for (let p = 0; p < teeth; p++) {
-        voice.subMask[p] = clampSubMask(voice.subMask[p], voice.pulseDivisions[p]);
+        const d = clampPulseDivision(voice.pulseDivisions[p]);
+        voice.pulseDivisions[p] = d;
+        voice.subMask[p] = clampSubMask(voice.subMask[p], d);
     }
     return voice;
 }

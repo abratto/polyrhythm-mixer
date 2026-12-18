@@ -58,7 +58,7 @@ function resolveCanvasColor(color) {
 }
 
 /** Checksums of every lane's selection so layer/sprite caches invalidate on edits. */
-function computePatternChecksum(state, lanes) {
+function computePatternChecksum(lanes) {
     let h = 0;
     const addLane = (voices, mult) => {
         voices.forEach((voice, vi) => {
@@ -1744,14 +1744,17 @@ function drawMasterCycleTimeline(ctx, state, lanes, startX, y, width, cycleProgr
             drawTimelineMarker(ctx, x, y - yOffset, '#ff9100', 'dot', 4);
         }
         // Pulse-detail extra sub-hits (smaller dots at fractional pulse positions)
-        for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
-            const division = voicePulseDivision(voice, pulse);
-            if (division <= 1) continue;
-            const mask = subMaskAt(voice, pulse);
-            for (let k = 1; k < division; k++) {
-                if (!hasSubHit(mask, k)) continue;
-                const x = startX + (pulse + k / division) * pixelPerTooth;
-                drawTimelineMarker(ctx, x, y - yOffset, '#ffb866', 'dot', 2.5);
+        if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
+            for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
+                const mask = subMaskAt(voice, pulse);
+                if (!mask) continue;
+                const division = voicePulseDivision(voice, pulse);
+                if (division <= 1) continue;
+                for (let k = 1; k < division; k++) {
+                    if (!hasSubHit(mask, k)) continue;
+                    const x = startX + (pulse + k / division) * pixelPerTooth;
+                    drawTimelineMarker(ctx, x, y - yOffset, '#ffb866', 'dot', 2.5);
+                }
             }
         }
     });
@@ -2139,14 +2142,9 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
         const prevStep = Math.floor(prevMainAngle / stepSize);
         const currentTick = ((currentStep % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
 
-        // Pulse-detail fractional position: lets the open editor sweep its
-        // sub-slot highlight in time with the scoped voice's division (the
-        // helper only touches the DOM when the highlighted slot changes).
-        const tickPosition = state.mainAngle / stepSize;
-        const floorTick = Math.floor(tickPosition);
-        const pulseIndex = ((floorTick % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
-        const pulseFraction = tickPosition - floorTick;
-        updatePulseDetailPlayback(state, lanes, pulseIndex, pulseFraction);
+        // If the pulse editor is open, keep its sub-slot playback highlight in
+        // sync; the helper returns immediately when editing is closed.
+        updatePulseDetailPlayback(state, lanes, state.mainAngle / stepSize);
         const projected = getProjectedVoice(state, lanes);
         const projectedColor = projected ? resolveCanvasColor(projected.color) : '';
 
@@ -2247,7 +2245,7 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
         // Signature covers every input the layers depend on; a rebuild only
         // happens when one of them actually changes.
         if (_frameNo % 4 === 0) {
-            _cachedPatternChecksum = computePatternChecksum(state, lanes);
+            _cachedPatternChecksum = computePatternChecksum(lanes);
             _cachedDotsSig = computeDotsSignature(state);
             let voiceCounts = String(lanes.master.voices.length);
             for (const lane of (lanes.grouping || [])) voiceCounts += '.' + lane.voices.length;

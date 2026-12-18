@@ -62,12 +62,15 @@ export function computeProjectedTicks(state, lane, voice) {
         for (let i = start; i < end; i++) {
             if (voice.selected[i]) ticks.push(i % mainTeeth);
         }
-        for (let pulse = 0; pulse < mainTeeth; pulse++) {
-            const division = voicePulseDivision(voice, pulse);
-            if (division <= 1) continue;
-            const mask = subMaskAt(voice, pulse);
-            for (let k = 1; k < division; k++) {
-                if (hasSubHit(mask, k)) ticks.push(pulse + k / division);
+        if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
+            for (let pulse = 0; pulse < mainTeeth; pulse++) {
+                const mask = subMaskAt(voice, pulse);
+                if (!mask) continue;
+                const division = voicePulseDivision(voice, pulse);
+                if (division <= 1) continue;
+                for (let k = 1; k < division; k++) {
+                    if (hasSubHit(mask, k)) ticks.push(pulse + k / division);
+                }
             }
         }
     } else {
