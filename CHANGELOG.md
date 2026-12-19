@@ -1,4 +1,18 @@
 # Changelog
+## v1.38.0 — 2026-12-19
+
+### Added
+- **Pulse Detail.** Divide any master pulse into 2–8 equal sub-slots for a single voice and place extra sub-hits inside that pulse. Cycle length, frame, and other lanes stay unchanged. Pulse detail is scoped per master voice, and newly added voices start atomic.
+- **Per-voice pulse editor.** Open **÷ Pulse** from a master voice's collapsible Pattern controls, choose a pulse in the lane or mini cycle strip, and edit its sub-slots in an anchored desktop popover or mobile bottom sheet.
+- **Cell tools.** Apply one division to all pulses of the scoped voice, clear that voice's pulse detail, copy a pulse cell's division/sub-hit pattern/onset, and paste it into another pulse, another voice, or all pulses of the voice.
+- **Playback and visualization.** Extra sub-hits schedule at fractional pulse times, appear as smaller markers in the Master Cycle Timeline and voice projection, and the editor highlights the live sub-slot during playback.
+- **v8 save/share payloads.** Pulse detail is stored per master voice with automatic migration from older saves and share links (v0 → v8).
+
+### Changed
+- **Master voice controls.** Pulse Detail entry moved into each master voice's collapsible Pattern controls; the editor shows only the currently scoped voice.
+- **Pulse detail performance.** Slot edits update in place, closed editors skip per-frame work, and sparse sub-hit paths avoid scanning every pulse.
+- **Cross-browser test runner.** The smoke suite now accepts `BROWSER=chromium|firefox|webkit|chrome|msedge`.
+
 ## v1.37.0 — 2026-12-11
 
 ### Added
