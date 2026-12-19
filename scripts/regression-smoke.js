@@ -44,9 +44,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-let chromium;
+let playwright;
 try {
-    ({ chromium } = require('playwright'));
+    playwright = require('playwright');
 } catch (err) {
     console.error('Playwright is required for this smoke test.');
     console.error('Run: npm install --save-dev playwright && npx playwright install chromium');
@@ -116,7 +116,16 @@ function assert(condition, message, details = undefined) {
 
 async function run() {
     const server = process.env.BASE_URL ? null : await startStaticServer();
-    const browser = await chromium.launch({ headless: process.env.HEADFUL !== '1' });
+    const browserName = (process.env.BROWSER || 'chromium').toLowerCase();
+    const channel = browserName === 'chrome' || browserName === 'msedge' ? browserName : undefined;
+    const engineName = channel ? 'chromium' : browserName;
+    const browserType = playwright[engineName];
+    if (!browserType) {
+        throw new Error(`Unsupported BROWSER "${browserName}". Use chromium, firefox, webkit, chrome, or msedge.`);
+    }
+    const launchOptions = { headless: process.env.HEADFUL !== '1' };
+    if (channel) launchOptions.channel = channel;
+    const browser = await browserType.launch(launchOptions);
     const page = await browser.newPage();
     const pageErrors = [];
     const consoleErrors = [];

@@ -100,6 +100,16 @@ npx playwright install chromium
 node scripts/regression-smoke.js
 ```
 
+Choose another browser engine with `BROWSER`:
+
+```bash
+npx playwright install firefox webkit
+BROWSER=firefox node scripts/regression-smoke.js
+BROWSER=webkit node scripts/regression-smoke.js
+BROWSER=chrome node scripts/regression-smoke.js   # installed Chrome channel
+BROWSER=msedge node scripts/regression-smoke.js   # installed Edge channel
+```
+
 ## License
 
 [MIT](LICENSE)
