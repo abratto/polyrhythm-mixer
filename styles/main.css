@@ -6067,3 +6067,62 @@
             opacity: 0.4;
             cursor: default;
         }
+
+
+        /* Copy/paste pulse-cell actions inside the pulse editor */
+        .pulse-editor-cell-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .pulse-cell-btn {
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: var(--btn-fg);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .pulse-cell-btn:hover:not(:disabled) {
+            border-color: #ffffff;
+            background: #3a3a4c;
+            color: #ffffff;
+        }
+        .pulse-cell-btn:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+        .pulse-cell-btn.pulse-copy-cell-btn {
+            border-color: color-mix(in srgb, var(--accent-a) 55%, var(--btn-border));
+            color: #ffd9a8;
+        }
+        .pulse-editor-clipboard {
+            font-size: 10px;
+            font-weight: 600;
+            color: #8f8f9e;
+            margin-left: 4px;
+            min-width: 0;
+        }
+        .pulse-editor-clipboard.has-clipboard {
+            color: #ffd9a8;
+        }
+        .step-btn.master-btn.is-clipboard-source {
+            outline: 1px dashed #ffb866;
+            outline-offset: -3px;
+        }
+        .pulse-strip-btn.is-clipboard-source {
+            border-style: dashed;
+            border-color: #ffb866;
+        }
+        @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
+            .pulse-cell-btn {
+                height: 32px;
+                padding: 0 10px;
+            }
+        }

@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
-    subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision
+    subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision,
+    readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
 } from './pulse-detail.js';
 import { migratePayload } from './share.js';
 
@@ -86,6 +87,26 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     assert.equal(clampSubMask(three, 3), 6);
     assert.equal(clampSubMask(three, 2), 2, 'Reducing division clears sub-slots beyond the new division.');
     assert.equal(clampSubMask(three, 1), 0, 'An undivided pulse holds no sub-hits.');
+}
+
+// Cell copy/paste helpers clone division + sub-hits, clamped to the target.
+{
+    const src = { pulseDivisions: [1, 4, 1], subMask: [0, 6, 0] };
+    const cell = readPulseCell(src, 1, true);
+    assert.deepEqual(cell, { division: 4, subMask: 6, onset: true });
+    assert.equal(countPulseCellHits(cell), 3, 'onset + two sub-hits');
+
+    const dst = { selected: [false, false, false], pulseDivisions: [2, 1, 1], subMask: [2, 0, 0] };
+    writePulseCell(dst, 3, 2, cell);
+    assert.deepEqual(dst.pulseDivisions, [2, 1, 4]);
+    assert.deepEqual(dst.subMask, [2, 0, 6]);
+    assert.deepEqual(dst.selected, [false, false, false], 'onset is applied by the UI at the visible cycle step');
+
+    const dstAll = { pulseDivisions: [1, 1], subMask: [0, 0] };
+    writePulseCellToAll(dstAll, 2, { division: 3, subMask: 6, onset: false });
+    assert.deepEqual(dstAll.pulseDivisions, [3, 3]);
+    assert.deepEqual(dstAll.subMask, [6, 6], 'legal ÷3 sub-bits are preserved');
+    assert.equal(countPulseCellHits({ division: 3, subMask: 6, onset: false }), 2);
 }
 
 // v6 payloads migrate to v8 with no subdivisions and keep their data intact.

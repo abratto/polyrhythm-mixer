@@ -17,7 +17,8 @@ import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProj
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
-    subMaskAt, hasSubHit, toggleSubHit
+    subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, writePulseCellToAll,
+    countPulseCellHits
 } from './pulse-detail.js';
 
 /**
@@ -37,6 +38,9 @@ let _pulseDetailVoiceIndex = 0;
 let _pulseDetailEditing = false;
 let _pulseDetailLane = null;
 let _pulseDetailState = null;
+// Session clipboard for one pulse cell (division + sub-hits + onset). Ephemeral
+// like the voice pattern clipboard — not serialized.
+let _pulseCellClipboard = null;
 
 // Holds the live channels object so lane-rendered Solo/Mute controls can wire
 // themselves to the audio engine. Set once at startup via setMixChannels.
@@ -558,11 +562,15 @@ function createStepButton(lane, voice, i, actualIndex, state = null) {
 
     applyGroupClasses(btn, lane, i);
     if (voice.selected[actualIndex]) btn.classList.add('active');
-    if (lane.channelPrefix === 'master' && _pulseDetailEditing && state?.mainTeeth) {
+    if (lane.channelPrefix === 'master' && state?.mainTeeth) {
         const pulse = ((actualIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
         const vi = lane.voices.indexOf(voice);
-        if (pulse === _pulseDetailPulse && vi >= 0 && vi === normalizePulseDetailVoiceIndex(lane)) {
+        if (_pulseDetailEditing && pulse === _pulseDetailPulse && vi >= 0 && vi === normalizePulseDetailVoiceIndex(lane)) {
             btn.classList.add('is-pulse-selected');
+        }
+        if (_pulseCellClipboard && vi >= 0 && vi === _pulseCellClipboard.sourceVoiceIndex &&
+            pulse === _pulseCellClipboard.sourcePulse) {
+            btn.classList.add('is-clipboard-source');
         }
     }
 
@@ -1289,6 +1297,26 @@ function navigatePulseDetail(lane, state, direction) {
     buildMultiVoiceLane(lane, state);
 }
 
+/** Marks the captured clipboard cell's source pulse button and strip cell. */
+function markPulseClipboardSource(panel, lane, scopedVoiceIndex) {
+    lane.container.querySelectorAll('.is-clipboard-source').forEach((el) => el.classList.remove('is-clipboard-source'));
+    const clip = _pulseCellClipboard;
+    if (!clip) return;
+    const stepBtn = lane.voices?.[clip.sourceVoiceIndex]?.buttons?.[clip.sourcePulse];
+    if (stepBtn) stepBtn.classList.add('is-clipboard-source');
+    if (clip.sourceVoiceIndex === scopedVoiceIndex && panel) {
+        const stripBtn = panel.querySelector(`.pulse-strip-btn[data-pulse="${clip.sourcePulse}"]`);
+        if (stripBtn) stripBtn.classList.add('is-clipboard-source');
+    }
+}
+
+/** Compact clipboard description shown in the pulse editor. */
+function pulseClipboardReadout(clip) {
+    if (!clip) return 'Nothing copied yet';
+    const hits = countPulseCellHits(clip);
+    return `Copied V${clip.sourceVoiceIndex + 1} P${clip.sourcePulse + 1} · ÷${clip.division} · ${hits} hit${hits === 1 ? '' : 's'}`;
+}
+
 /**
  * Experimental Pulse Detail editor (master lane only).
  *
@@ -1364,7 +1392,9 @@ function buildPulseEditor(lane, state) {
         b.type = 'button';
         b.className = 'pulse-strip-btn'
             + (i === pulse ? ' active' : '')
-            + (d > 1 ? ' has-division' : '');
+            + (d > 1 ? ' has-division' : '')
+            + (_pulseCellClipboard && _pulseCellClipboard.sourceVoiceIndex === vi && _pulseCellClipboard.sourcePulse === i
+                ? ' is-clipboard-source' : '');
         b.dataset.pulse = String(i);
         b.textContent = String(i + 1);
         b.title = d > 1 ? `Pulse ${i + 1} (divided ÷${d})` : `Pulse ${i + 1}`;
@@ -1457,6 +1487,77 @@ function buildPulseEditor(lane, state) {
         : `Extra slots at +${Array.from({ length: division - 1 }, (_, i) => formatSubOffset(i + 1, division)).join(', +')} of the pulse`;
     controls.append(divisionGroup, readout);
 
+    // Cell clipboard actions: copy this pulse's full pattern (division,
+    // sub-hits, onset) and paste it into another pulse or all pulses of the
+    // scoped voice. The clipboard persists across pulses/voices this session.
+    const cellActions = document.createElement('div');
+    cellActions.className = 'pulse-editor-cell-actions';
+    cellActions.setAttribute('role', 'group');
+    cellActions.setAttribute('aria-label', 'Copy and paste pulse cell pattern');
+
+    const copyCellBtn = document.createElement('button');
+    copyCellBtn.type = 'button';
+    copyCellBtn.className = 'pulse-cell-btn pulse-copy-cell-btn';
+    copyCellBtn.textContent = 'Copy cell';
+    copyCellBtn.title = `Copy Pulse ${pulse + 1}'s division, sub-hits, and onset from Voice ${vi + 1}`;
+    const pasteBtn = document.createElement('button');
+    pasteBtn.type = 'button';
+    pasteBtn.className = 'pulse-cell-btn';
+    pasteBtn.textContent = 'Paste';
+    pasteBtn.title = `Paste the copied cell pattern into Pulse ${pulse + 1} (Voice ${vi + 1})`;
+    const pasteAllBtn = document.createElement('button');
+    pasteAllBtn.type = 'button';
+    pasteAllBtn.className = 'pulse-cell-btn';
+    pasteAllBtn.textContent = 'Paste all';
+    pasteAllBtn.title = `Paste the copied cell pattern into all ${teeth} pulses of Voice ${vi + 1}`;
+    const clipReadout = document.createElement('span');
+    clipReadout.className = 'pulse-editor-clipboard';
+
+    const refreshClipboardUi = () => {
+        const clip = _pulseCellClipboard;
+        pasteBtn.disabled = !clip;
+        pasteAllBtn.disabled = !clip;
+        clipReadout.textContent = pulseClipboardReadout(clip);
+        clipReadout.classList.toggle('has-clipboard', !!clip);
+    };
+
+    copyCellBtn.addEventListener('click', () => {
+        const cycle = masterVisibleCycle(lane, state);
+        const idx = cycle * teeth + pulse;
+        _pulseCellClipboard = {
+            ...readPulseCell(voice, pulse, idx >= 0 && idx < voice.selected.length ? voice.selected[idx] : false),
+            sourceVoiceIndex: vi,
+            sourcePulse: pulse
+        };
+        refreshClipboardUi();
+        markPulseClipboardSource(panel, lane, vi);
+    });
+
+    pasteBtn.addEventListener('click', () => {
+        const clip = _pulseCellClipboard;
+        if (!clip) return;
+        const cycle = masterVisibleCycle(lane, state);
+        writePulseCell(voice, teeth, pulse, clip);
+        const idx = cycle * teeth + pulse;
+        if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !!clip.onset;
+        buildMultiVoiceLane(lane, state);
+    });
+
+    pasteAllBtn.addEventListener('click', () => {
+        const clip = _pulseCellClipboard;
+        if (!clip) return;
+        writePulseCellToAll(voice, teeth, clip);
+        const cycle = masterVisibleCycle(lane, state);
+        for (let i = 0; i < teeth; i++) {
+            const idx = cycle * teeth + i;
+            if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !!clip.onset;
+        }
+        buildMultiVoiceLane(lane, state);
+    });
+
+    refreshClipboardUi();
+    cellActions.append(copyCellBtn, pasteBtn, pasteAllBtn, clipReadout);
+
     // Exactly one voice's slot controls appear at a time.
     const slots = document.createElement('div');
     slots.className = 'pulse-editor-slots';
@@ -1507,7 +1608,7 @@ function buildPulseEditor(lane, state) {
         slots.appendChild(btn);
     }
 
-    panel.append(scope, controls, slots);
+    panel.append(scope, controls, cellActions, slots);
     return panel;
 }
 

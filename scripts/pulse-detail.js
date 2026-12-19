@@ -108,6 +108,52 @@ export function hasSubHit(mask, slot) {
     return ((mask >> slot) & 1) === 1;
 }
 
+/** Captures one pulse cell's subdivision, extra sub-hits, and onset state. */
+export function readPulseCell(voice, pulseIndex, onset) {
+    const division = voicePulseDivision(voice, pulseIndex);
+    return {
+        division,
+        subMask: clampSubMask(subMaskAt(voice, pulseIndex), division),
+        onset: !!onset
+    };
+}
+
+/** Overwrites one pulse cell's division and sub-hit mask (onset is applied by
+ * the caller at the appropriate phrase-cycle step). */
+export function writePulseCell(voice, mainTeeth, pulseIndex, cell) {
+    if (!voice || !cell) return;
+    ensureVoicePulseDetail(voice, mainTeeth);
+    const teeth = Math.max(0, mainTeeth || 0);
+    if (!teeth) return;
+    const i = ((pulseIndex % teeth) + teeth) % teeth;
+    const division = clampPulseDivision(cell.division);
+    voice.pulseDivisions[i] = division;
+    voice.subMask[i] = clampSubMask(cell.subMask, division);
+}
+
+/** Repeats one captured cell's division and sub-hit mask across every pulse of
+ * a voice (onsets are applied by the caller at the appropriate cycle steps). */
+export function writePulseCellToAll(voice, mainTeeth, cell) {
+    if (!voice || !cell) return;
+    ensureVoicePulseDetail(voice, mainTeeth);
+    const division = clampPulseDivision(cell.division);
+    const mask = clampSubMask(cell.subMask, division);
+    voice.pulseDivisions.fill(division);
+    voice.subMask.fill(mask);
+}
+
+/** Number of active slots in a captured cell (onset + extra sub-hits). */
+export function countPulseCellHits(cell) {
+    if (!cell) return 0;
+    const division = clampPulseDivision(cell.division);
+    const mask = clampSubMask(cell.subMask, division);
+    let hits = cell.onset ? 1 : 0;
+    for (let k = 1; k < division; k++) {
+        if (hasSubHit(mask, k)) hits++;
+    }
+    return hits;
+}
+
 /** Returns mask with slot k toggled; bit 0 is never used. */
 export function toggleSubHit(mask, slot) {
     if (!Number.isInteger(slot) || slot < 1) return mask;
