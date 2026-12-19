@@ -5671,7 +5671,7 @@
             }
         }
 
-/* ── Pulse Detail (experimental per-pulse subdivision) ────────────────── */
+/* ── Pulse Detail (per-pulse subdivision) ─────────────────────────────── */
         .pulse-detail-toggle-btn.active {
             background: var(--accent-a);
             border-color: #ffffff;

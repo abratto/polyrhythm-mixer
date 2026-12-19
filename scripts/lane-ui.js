@@ -1318,7 +1318,7 @@ function pulseClipboardReadout(clip) {
 }
 
 /**
- * Experimental Pulse Detail editor (master lane only).
+ * Pulse Detail editor (master lane only).
  *
  * Opened from the Master toolbar's `÷ Pulse` toggle. Pick one master pulse in
  * the lane or the mini cycle strip, choose how many equal slots it splits into,
