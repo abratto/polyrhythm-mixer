@@ -6126,3 +6126,8 @@
                 padding: 0 10px;
             }
         }
+
+
+        .pulse-editor-cell-actions .pulse-clear-detail-btn {
+            margin-left: 0;
+        }

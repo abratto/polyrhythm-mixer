@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
-    subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision,
+    subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision, clearVoiceCellDetail,
     readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
 } from './pulse-detail.js';
 import { migratePayload } from './share.js';
@@ -87,6 +87,22 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     assert.equal(clampSubMask(three, 3), 6);
     assert.equal(clampSubMask(three, 2), 2, 'Reducing division clears sub-slots beyond the new division.');
     assert.equal(clampSubMask(three, 1), 0, 'An undivided pulse holds no sub-hits.');
+}
+
+// Clearing one cell leaves other cells' detail and all onsets untouched.
+{
+    const voice = {
+        selected: [true, true, true],
+        pulseDivisions: [4, 3, 2],
+        subMask: [6, 2, 2]
+    };
+    clearVoiceCellDetail(voice, 3, 1);
+    assert.deepEqual(voice.pulseDivisions, [4, 1, 2]);
+    assert.deepEqual(voice.subMask, [6, 0, 2]);
+    assert.deepEqual(voice.selected, [true, true, true]);
+    clearVoiceCellDetail(voice, 3, 5);
+    assert.deepEqual(voice.pulseDivisions, [4, 1, 1], 'cell index wraps by frame');
+    assert.deepEqual(voice.subMask, [6, 0, 0]);
 }
 
 // Cell copy/paste helpers clone division + sub-hits, clamped to the target.

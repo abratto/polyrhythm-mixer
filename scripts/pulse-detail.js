@@ -69,6 +69,18 @@ export function ensureVoicePulseDetail(voice, mainTeeth) {
     return voice;
 }
 
+/** Clears one cell's subdivision and sub-hits, keeping its onset untouched. */
+export function clearVoiceCellDetail(voice, mainTeeth, pulseIndex) {
+    if (!voice) return voice;
+    ensureVoicePulseDetail(voice, mainTeeth);
+    const teeth = Math.max(0, mainTeeth || 0);
+    if (!teeth) return voice;
+    const i = ((pulseIndex % teeth) + teeth) % teeth;
+    voice.pulseDivisions[i] = 1;
+    voice.subMask[i] = 0;
+    return voice;
+}
+
 /** Clears a voice's pulse detail to an atomic pulse (every pulse undivided, no sub-hits). */
 export function resetVoicePulseDetail(voice, mainTeeth) {
     if (!voice) return voice;

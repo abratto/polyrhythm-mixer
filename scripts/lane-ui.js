@@ -16,7 +16,7 @@ import { populateInstrumentSelect, bindSoloMute } from './audio.js';
 import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProjectedVoice } from './projection.js';
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
-    ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
+    ensureVoicePulseDetail, resetVoicePulseDetail, clearVoiceCellDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
     subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, writePulseCellToAll,
     countPulseCellHits
 } from './pulse-detail.js';
@@ -1540,19 +1540,6 @@ function buildPulseEditor(lane, state) {
         buildMultiVoiceLane(lane, state);
     });
     divisionGroup.appendChild(applyAllBtn);
-    const clearDetailBtn = document.createElement('button');
-    clearDetailBtn.type = 'button';
-    clearDetailBtn.className = 'pulse-clear-detail-btn';
-    clearDetailBtn.textContent = 'Clear detail';
-    clearDetailBtn.title = `Clear every subdivision and sub-hit for Voice ${vi + 1} (keeps cell onsets)`;
-    const hasPulseDetail = voice.pulseDivisions.some(d => d > 1) ||
-        voice.subMask.some(mask => (Number(mask) | 0) !== 0);
-    clearDetailBtn.disabled = !hasPulseDetail;
-    clearDetailBtn.addEventListener('click', () => {
-        resetVoicePulseDetail(voice, teeth);
-        buildMultiVoiceLane(lane, state);
-    });
-    divisionGroup.appendChild(clearDetailBtn);
     const readout = document.createElement('span');
     readout.className = 'pulse-editor-readout';
     readout.textContent = division === 1
@@ -1566,7 +1553,7 @@ function buildPulseEditor(lane, state) {
     const cellActions = document.createElement('div');
     cellActions.className = 'pulse-editor-cell-actions';
     cellActions.setAttribute('role', 'group');
-    cellActions.setAttribute('aria-label', 'Copy and paste pulse cell pattern');
+    cellActions.setAttribute('aria-label', 'Copy, paste, and clear cell detail');
 
     const copyCellBtn = document.createElement('button');
     copyCellBtn.type = 'button';
@@ -1583,6 +1570,29 @@ function buildPulseEditor(lane, state) {
     pasteAllBtn.className = 'pulse-cell-btn';
     pasteAllBtn.textContent = 'Paste all';
     pasteAllBtn.title = `Paste the copied cell pattern into all ${teeth} ${spec.plural} of Voice ${vi + 1}`;
+    const clearCellBtn = document.createElement('button');
+    clearCellBtn.type = 'button';
+    clearCellBtn.className = 'pulse-clear-detail-btn';
+    clearCellBtn.textContent = 'Clear cell';
+    clearCellBtn.title = `Clear ${spec.singular} ${pulse + 1}'s subdivision and sub-hits for Voice ${vi + 1} (keeps its onset)`;
+    const cellHasDetail = division > 1 || (subMaskAt(voice, pulse) | 0) !== 0;
+    clearCellBtn.disabled = !cellHasDetail;
+    clearCellBtn.addEventListener('click', () => {
+        clearVoiceCellDetail(voice, teeth, pulse);
+        buildMultiVoiceLane(lane, state);
+    });
+    const clearAllBtn = document.createElement('button');
+    clearAllBtn.type = 'button';
+    clearAllBtn.className = 'pulse-clear-detail-btn';
+    clearAllBtn.textContent = 'Clear all cells';
+    clearAllBtn.title = `Clear every cell's subdivision and sub-hits for Voice ${vi + 1} (keeps cell onsets)`;
+    const hasVoiceDetail = voice.pulseDivisions.some(d => d > 1) ||
+        voice.subMask.some(mask => (Number(mask) | 0) !== 0);
+    clearAllBtn.disabled = !hasVoiceDetail;
+    clearAllBtn.addEventListener('click', () => {
+        resetVoicePulseDetail(voice, teeth);
+        buildMultiVoiceLane(lane, state);
+    });
     const clipReadout = document.createElement('span');
     clipReadout.className = 'pulse-editor-clipboard';
 
@@ -1633,7 +1643,7 @@ function buildPulseEditor(lane, state) {
     });
 
     refreshClipboardUi();
-    cellActions.append(copyCellBtn, pasteBtn, pasteAllBtn, clipReadout);
+    cellActions.append(copyCellBtn, pasteBtn, pasteAllBtn, clearCellBtn, clearAllBtn, clipReadout);
 
     // Exactly one voice's slot controls appear at a time.
     const slots = document.createElement('div');
