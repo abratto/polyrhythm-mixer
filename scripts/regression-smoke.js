@@ -814,7 +814,7 @@ async function run() {
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('alans-polyrhythm-mixer-saved-rhythms') || '[]').some(item => String(item.name || '').startsWith('Regression Save ')));
 
         const savedPayload = await page.evaluate(({ key, name }) => JSON.parse(localStorage.getItem(key)).find(item => item.name === name)?.payload, { key: SAVED_RHYTHMS_KEY, name: testName });
-        assert(savedPayload?.v === 8, 'Saved rhythm should use the current payload version.', savedPayload);
+        assert(savedPayload?.v === 9, 'Saved rhythm should use the current payload version.', savedPayload);
         assert(savedPayload?.m?.masterVolume === 72, 'Saved rhythm should include Master Volume.', savedPayload?.m);
         assert(savedPayload?.p?.gl?.[1]?.v?.[0]?.o === 1, 'Saved rhythm should include the second grouping lane\'s solo state.', savedPayload?.p?.gl?.[1]);
         assert(savedPayload?.p?.gl?.[0]?.ph === 1, 'Saved rhythm should include the first grouping lane\'s pulse offset.', savedPayload?.p?.gl?.[0]);
@@ -1481,7 +1481,7 @@ async function run() {
                     };
                 });
                 assert(!expandedLayout.overflow && !expandedLayout.clippedControls && expandedLayout.volumeWidth >= 140 &&
-                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1440 : 1370) ? 140 : 50),
+                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1600 : 1370) ? 140 : 50),
                     'Expanded controls should fit their rail and responsive height budget.', { width, index, expandedLayout });
                 assert(!expandedLayout.unnecessaryWrap,
                     'A control cluster should only wrap when it cannot fit on the preceding row.',
@@ -1511,8 +1511,8 @@ async function run() {
                         'Master voice controls should occupy at most two compact rows at tablet widths.',
                         { width, index, expandedLayout });
                 }
-                // Full-word Solo/Mute/Clear labels push the grouping rail's single-row fit to 1440px.
-                if (expandedLayout.grouping && width >= 600 && width < 1440) {
+                // Full-word Solo/Mute/Clear labels plus the ÷ Group entry push the grouping rail's single-row fit to 1600px.
+                if (expandedLayout.grouping && width >= 600 && width < 1600) {
                     assert(expandedLayout.rowCenters.length <= (width >= 950 ? 2 : width >= 721 ? 3 : 4) &&
                         !expandedLayout.clippedLabels &&
                         expandedLayout.height <= (width >= 950 ? 95 : width >= 721 ? 130 : 260),

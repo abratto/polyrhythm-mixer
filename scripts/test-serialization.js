@@ -27,7 +27,7 @@ function migrate(payload) {
     });
 
     const [laneA, laneB] = payload.p.gl;
-    assert.equal(payload.v, 8);
+    assert.equal(payload.v, 9);
     assert.equal(laneA.lk, 'A');
     assert.equal(laneA.ph, 1);
     assert.equal(laneB.lk, 'B');

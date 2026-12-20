@@ -1879,12 +1879,29 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                 drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ff9100', 'dot', 4);
             }
         });
+        // Pulse-detail sub-hits repeat with each master cycle.
+        if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
+            for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
+                const mask = subMaskAt(voice, pulse);
+                if (!mask) continue;
+                const division = voicePulseDivision(voice, pulse);
+                if (division <= 1) continue;
+                for (let k = 1; k < division; k++) {
+                    if (!hasSubHit(mask, k)) continue;
+                    const base = pulse + k / division;
+                    for (let pos = base; pos < totalSteps; pos += state.mainTeeth) {
+                        drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ffb866', 'dot', 2.5);
+                    }
+                }
+            }
+        }
     });
 
     // Grouping lane markers (repeating across the full pattern)
     groupingRows.forEach(({ lane, rows }) => {
         const groupSize = state.mainTeeth / lane.groupCount;
         const repeatSteps = lane.count() * groupSize;
+        const color = resolveCanvasColor(lane.color);
         lane.voices.forEach((voice, vi) => {
             const rowY = rows[vi];
             const phase = lane.phase || 0;
@@ -1893,9 +1910,27 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                 for (let base = i * groupSize; base < totalSteps + groupSize; base += repeatSteps) {
                     const pos = base + phase;
                     const normalized = ((pos % totalSteps) + totalSteps) % totalSteps;
-                    drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, resolveCanvasColor(lane.color), 'dot', 4);
+                    drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 4);
                 }
             });
+            // Group-cell-detail sub-hits repeat with each grouping phrase cycle.
+            if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
+                for (let i = 0; i < lane.count(); i++) {
+                    const cell = ((i % lane.groupCount) + lane.groupCount) % lane.groupCount;
+                    const mask = subMaskAt(voice, cell);
+                    if (!mask) continue;
+                    const division = voicePulseDivision(voice, cell);
+                    if (division <= 1) continue;
+                    for (let k = 1; k < division; k++) {
+                        if (!hasSubHit(mask, k)) continue;
+                        const base = i * groupSize + phase + (k / division) * groupSize;
+                        for (let pos = base; pos < totalSteps + repeatSteps; pos += repeatSteps) {
+                            const normalized = ((pos % totalSteps) + totalSteps) % totalSteps;
+                            drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 2.5);
+                        }
+                    }
+                }
+            }
         });
     });
 

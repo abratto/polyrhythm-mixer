@@ -94,10 +94,25 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         if (state.followPlayhead[lane.cycleKey] === false) {
             step = state.visibleCycle[lane.cycleKey] * lane.groupCount + (active % lane.groupCount);
         }
+        const cellIndex = ((active % lane.groupCount) + lane.groupCount) % lane.groupCount;
         lane.voices.forEach((voice, vi) => {
-            if (!voice.selected[step]) return;
             const ch = lane.voiceChannels[vi];
-            if (ch) playSingleChannel(state, ch, globalVolume, hitTime);
+            if (!ch) return;
+            // Group-cell onset (slot 0)
+            if (voice.selected[step]) {
+                playSingleChannel(state, ch, globalVolume, hitTime);
+            }
+            // Extra group-cell sub-hits at fractions of the whole group cell.
+            const division = voicePulseDivision(voice, cellIndex);
+            if (division > 1 && stepDuration > 0) {
+                const mask = subMaskAt(voice, cellIndex);
+                const cellDuration = groupSize * stepDuration;
+                for (let k = 1; k < division; k++) {
+                    if (!hasSubHit(mask, k)) continue;
+                    const subHitTime = hitTime + (k / division) * cellDuration;
+                    playSingleChannel(state, ch, globalVolume, subHitTime);
+                }
+            }
         });
     }
 

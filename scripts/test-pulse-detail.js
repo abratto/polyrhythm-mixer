@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit checks for per-voice pulse-detail helpers and v6/v7 → v8 payload
+ * Unit checks for per-voice pulse-detail helpers and v6/v7/v8 → v9 payload
  * compatibility.
  */
 import assert from 'node:assert/strict';
@@ -109,7 +109,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     assert.equal(countPulseCellHits({ division: 3, subMask: 6, onset: false }), 2);
 }
 
-// v6 payloads migrate to v8 with no subdivisions and keep their data intact.
+// v6 payloads migrate to v9 with no subdivisions and keep their data intact.
 {
     const payload = migratePayload({
         v: 6,
@@ -120,7 +120,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'shaker', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 8);
+    assert.equal(payload.v, 9);
     assert.equal(payload.p.pd, undefined, 'Older saves simply have undivided pulses.');
     assert.deepEqual(payload.p.m[0].s, [0]);
     assert.deepEqual(payload.p.gl[0].v[0].s, [0, 2]);
@@ -141,11 +141,32 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'kick', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 8);
+    assert.equal(payload.v, 9);
     assert.equal(payload.p.pd, undefined);
     assert.deepEqual(payload.p.m[0].pd, [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
     assert.deepEqual(payload.p.m[1].pd, [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
     assert.deepEqual(payload.p.m[0].sm.slice(0, 2), [2, 0]);
+}
+
+// v8 payloads migrate to v9 with grouping-lane cell detail fields preserved.
+{
+    const payload = migratePayload({
+        v: 8,
+        m: { A: 3, B: 4, masterPhrase: 1, phaseA: 0, phaseB: 0, tempo: 90 },
+        p: {
+            m: [{ s: [0], pd: [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], sm: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }],
+            gl: [{
+                g: 3, c: 1, ph: 0, lk: 'A',
+                v: [{ s: [0, 1, 2], pd: [4, 1, 1], sm: [6, 0, 0] }]
+            }]
+        },
+        c: { driver: { s: 'kick', v: 0.5, u: 0 } }
+    });
+    assert.equal(payload.v, 9);
+    assert.deepEqual(payload.p.m[0].pd.slice(0, 2), [3, 1]);
+    assert.deepEqual(payload.p.gl[0].v[0].pd, [4, 1, 1]);
+    assert.deepEqual(payload.p.gl[0].v[0].sm, [6, 0, 0]);
+    assert.deepEqual(payload.p.gl[0].v[0].s, [0, 1, 2]);
 }
 
 console.log('Pulse detail checks passed.');

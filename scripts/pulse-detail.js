@@ -1,21 +1,23 @@
 /**
- * pulse-detail.js — Per-voice, per-pulse subdivision metadata and helpers.
+ * pulse-detail.js — Per-voice, per-cell subdivision metadata and helpers.
  *
- * The master cycle's finest shared grid is the master pulse (mainTeeth ticks
- * per cycle). Pulse detail adds a local grid *inside* each pulse, independently
- * for every master voice:
+ * These helpers are generic over a voice's cell count:
+ *   - master voices: cells are the masterTeeth pulses (one per cycle)
+ *   - grouping-lane voices: cells are the lane's groupCount equal groups
  *
- *   - voice.pulseDivisions[p] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
- *   - voice.subMask[p]        = bitmask of extra hits at sub-slots 1..d-1
+ * Each voice owns:
+ *   - voice.pulseDivisions[c] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
+ *   - voice.subMask[c]        = bitmask of extra hits at sub-slots 1..d-1
  *
- * Slot 0 of every pulse is the existing pulse onset (voice.selected). A new
- * voice starts with every pulse undivided (`pulseDivisions` all 1, `subMask`
- * all 0). The subdivision does NOT change the cycle length, the master pulse
- * grid, or any other lane's timing: an extra hit at slot k of pulse p sounds at
- * (p + k/d) / mainTeeth of the master cycle.
+ * Slot 0 of every cell is the existing onset (voice.selected). A new voice
+ * starts with every cell undivided (`pulseDivisions` all 1, `subMask` all 0).
+ * Dividing a cell does NOT change the cycle length or any other lane's timing:
+ * an extra hit at slot k of cell c sounds at (c + k/d) cells from the cycle
+ * start — a fraction of one master pulse for master cells, or a fraction of
+ * one group cell for grouping lanes.
  *
- * Subdivisions repeat each master cycle (they are properties of the voice's
- * pulse grid, not of a phrase cycle).
+ * Subdivisions repeat each cycle (they are properties of the voice's cell
+ * grid, not of a phrase cycle).
  */
 
 export const MAX_PULSE_DIVISION = 8;

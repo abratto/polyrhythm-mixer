@@ -5,13 +5,15 @@
  * can share their configurations. Supports versioned payloads with automatic
  * migration from older formats, and fails silently on invalid data.
  *
- * Payload structure (v8):
- *   { v: 8, m: { A, B, masterPhrase, ... }, p: { m: [voice...], gl: [lane...] }, c: { driver, ... } }
+ * Payload structure (v9):
+ *   { v: 9, m: { A, B, masterPhrase, ... }, p: { m: [voice...], gl: [lane...] }, c: { driver, ... } }
  *
- * v8 stores pulse detail per master voice: a voice may carry `pd` (per-pulse
- * subdivision counts) and `sm` (per-pulse sub-hit bitmasks). v7 payloads with
- * a shared top-level `p.pd` are migrated by copying that grid into each voice.
- * Migration: v0-v7 payloads are automatically converted to v8 on load.
+ * v8 introduced per-voice pulse detail: a voice may carry `pd` (per-cell
+ * subdivision counts) and `sm` (per-cell sub-hit bitmasks). v9 extends the same
+ * optional fields to grouping-lane voices (one entry per group cell). v7
+ * payloads with a shared top-level `p.pd` are migrated by copying that grid
+ * into each master voice. Older payloads load with all cells atomic.
+ * Migration: v0-v8 payloads are automatically converted to v9 on load.
  * Future versions (v > current) are rejected.
  */
 
@@ -19,7 +21,7 @@ import { lcm } from './math.js';
 import { serializeGroupingLanes, restoreGroupingLanes } from './grouping-lanes.js';
 import { clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
 
-const SHARE_VERSION = 8;
+const SHARE_VERSION = 9;
 
 // Meter values accepted on restore. Keep in sync with the #rhythmA / #rhythmB
 // option lists in index.html so shared/saved rhythms don't silently downgrade
@@ -449,6 +451,13 @@ function migrateV7toV8(payload) {
     return payload;
 }
 
+/** v8 → v9: grouping-lane voices gain optional per-group-cell `pd` / `sm`
+ * fields; their absence means atomic cells, so no payload rewriting is needed. */
+function migrateV8toV9(payload) {
+    payload.v = 9;
+    return payload;
+}
+
 /**
  * Runs the appropriate migration functions based on the payload version.
  * Throws if the payload is invalid or from a future (unsupported) version.
@@ -491,6 +500,11 @@ export function migratePayload(payload) {
     // v7 → v8 (shared pulse grid → per-voice pulse detail)
     if (payload.v === 7) {
         payload = migrateV7toV8(payload);
+    }
+
+    // v8 → v9 (grouping-lane cell detail fields are optional additions)
+    if (payload.v === 8) {
+        payload = migrateV8toV9(payload);
     }
 
     // Reject payloads from future versions
@@ -628,6 +642,18 @@ function restoreFromPayload(payload, deps) {
             restoreGroupingLanes(payload.p.gl, (voice, lane, vd) => {
                 voice.selected = new Array(lane.count()).fill(false);
                 applySelectedIndexes(voice.selected, vd.s);
+                resetVoicePulseDetail(voice, lane.groupCount);
+                if (Array.isArray(vd.pd)) {
+                    vd.pd.slice(0, lane.groupCount).forEach((value, i) => {
+                        voice.pulseDivisions[i] = clampPulseDivision(value);
+                    });
+                }
+                ensureVoicePulseDetail(voice, lane.groupCount);
+                if (Array.isArray(vd.sm)) {
+                    vd.sm.slice(0, lane.groupCount).forEach((mask, i) => {
+                        voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
+                    });
+                }
                 voice.nudgeOffset = clampInteger(vd.n, 0, Math.max(0, voice.selected.length - 1)) ?? 0;
                 const ch = voice.channel;
                 if (ch) {
