@@ -1,4 +1,13 @@
 # Changelog
+## v1.39.1 — 2026-12-21
+
+### Fixed
+- **Per-phrase-cycle cell detail.** Subdivision counts and sub-hit masks are stored per phrase cell, so subdivisions set in one phrase cycle no longer leak into other cycles and newly added cycles start atomic. Cell-detail edits, copy/paste, clear actions, playback, timelines, and projection follow the visible phrase cycle.
+- **v11 save/share payloads.** Cell detail now stores one entry per phrase cell; v10 and older payloads migrate automatically, preserving their prior repeated pattern across cycles.
+
+### Changed
+- **Clearer cell-detail button.** The grouping-voice entry button now reads **Divide** instead of **÷ Group**.
+
 ## v1.39.0 — 2026-12-21
 
 ### Added
