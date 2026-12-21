@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit checks for per-voice pulse-detail helpers and v6/v7/v8/v9 → v10 payload
+ * Unit checks for per-voice cell-detail helpers and legacy/v10 → v11 payload
  * compatibility.
  */
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
     subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision, clearVoiceCellDetail,
-    setVoiceCellOnsetAcrossCycles, readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
+    readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
 } from './pulse-detail.js';
 import { migratePayload } from './share.js';
 
@@ -40,6 +40,11 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     assert.deepEqual(voice.pulseDivisions, [2, 1]);
     assert.deepEqual(voice.subMask, [2, 0]);
 
+    // Growing a phrase appends atomic cells for the new cycle.
+    resizeVoicePulseDetail(voice, 4);
+    assert.deepEqual(voice.pulseDivisions, [2, 1, 1, 1]);
+    assert.deepEqual(voice.subMask, [2, 0, 0, 0]);
+
     resetVoicePulseDetail(voice, 3);
     assert.deepEqual(voice.pulseDivisions, [1, 1, 1]);
     assert.deepEqual(voice.subMask, [0, 0, 0]);
@@ -58,6 +63,15 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     const fresh = applyVoicePulseDivision({}, 2, 4);
     assert.deepEqual(fresh.pulseDivisions, [4, 4]);
     assert.deepEqual(fresh.subMask, [0, 0]);
+
+    // Range form edits only one phrase cycle's cells.
+    const phrase = {
+        pulseDivisions: [2, 1, 1, 3, 4, 1, 1, 1],
+        subMask: [2, 0, 0, 6, 4, 0, 0, 0]
+    };
+    applyVoicePulseDivision(phrase, 8, 4, 4, 4);
+    assert.deepEqual(phrase.pulseDivisions, [2, 1, 1, 3, 4, 4, 4, 4]);
+    assert.deepEqual(phrase.subMask, [2, 0, 0, 6, 4, 0, 0, 0]);
 }
 
 // Voices are independent: subdividing one does not touch another.
@@ -105,22 +119,6 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     assert.deepEqual(voice.subMask, [6, 0, 0]);
 }
 
-// Cell-detail onset edits repeat across every phrase cycle, keeping the
-// subdivided cell pattern aligned instead of corrupting earlier cycles.
-{
-    const voice = { selected: [true, false, true, false, false, true] }; // 3 cells × 2 cycles
-    setVoiceCellOnsetAcrossCycles(voice, 3, 1, true);
-    assert.deepEqual(voice.selected, [true, true, true, false, true, true]);
-    setVoiceCellOnsetAcrossCycles(voice, 3, 0, false);
-    assert.deepEqual(voice.selected, [false, true, true, false, true, true]);
-    setVoiceCellOnsetAcrossCycles(voice, 3, 5, false); // wraps cell 2
-    assert.deepEqual(voice.selected, [false, true, false, false, true, false]);
-
-    const threeCycles = { selected: [true, false, false, false, false, false, true, false, false] }; // 3 cells × 3 cycles
-    setVoiceCellOnsetAcrossCycles(threeCycles, 3, 1, true);
-    assert.deepEqual(threeCycles.selected, [true, true, false, false, true, false, true, true, false]);
-}
-
 // Cell copy/paste helpers clone division + sub-hits, clamped to the target.
 {
     const src = { pulseDivisions: [1, 4, 1], subMask: [0, 6, 0] };
@@ -152,7 +150,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'shaker', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.equal(payload.p.pd, undefined, 'Older saves simply have undivided pulses.');
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
@@ -178,7 +176,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'kick', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.equal(payload.p.pd, undefined);
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
@@ -203,7 +201,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'kick', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
     assert.deepEqual(pulseLane.v[0].pd.slice(0, 2), [3, 1]);
@@ -222,10 +220,32 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         p: { m: [], gl: [{ g: 3, c: 1, ph: 0, lk: 'A', v: [{ s: [0] }] }] },
         c: {}
     });
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.deepEqual(payload.p.m, []);
     assert.equal(payload.p.gl.some(l => l.lk === 'P'), false);
     assert.equal(payload.p.gl.length, 1);
+}
+
+// v10 payloads migrate to v11: per-cell detail repeats into each phrase cycle,
+// preserving v10's repeated appearance while v11 stores each cycle separately.
+{
+    const payload = migratePayload({
+        v: 10,
+        m: { A: 3, B: 4, masterPhrase: 1, phaseA: 0, phaseB: 0, tempo: 90 },
+        p: {
+            m: [],
+            gl: [{
+                g: 4, c: 2, ph: 0, lk: 'B',
+                v: [{ s: [0], pd: [2, 1, 1, 1], sm: [2, 0, 0, 0] }]
+            }]
+        },
+        c: {}
+    });
+    assert.equal(payload.v, 11);
+    const lane = payload.p.gl[0];
+    assert.deepEqual(lane.v[0].pd, [2, 1, 1, 1, 2, 1, 1, 1]);
+    assert.deepEqual(lane.v[0].sm, [2, 0, 0, 0, 2, 0, 0, 0]);
+    assert.deepEqual(lane.v[0].s, [0]);
 }
 
 console.log('Pulse detail checks passed.');

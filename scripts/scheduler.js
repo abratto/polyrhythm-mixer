@@ -59,7 +59,6 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         masterStep = state.visibleCycle.master * state.mainTeeth + (stepIndex % state.mainTeeth);
     }
     if (masterStep !== lsa.master) {
-        const pulse = ((stepIndex % state.mainTeeth) + state.mainTeeth) % state.mainTeeth;
         lanes.master.voices.forEach((voice, vi) => {
             const ch = channels.masterVoices[vi];
             if (!ch) return;
@@ -67,11 +66,11 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
             if (voice.selected[masterStep]) {
                 playSingleChannel(state, ch, globalVolume, hitTime);
             }
-            // Extra pulse-detail sub-hits at (pulse + k/d) of the cycle. Each
-            // voice owns its own pulse divisions, so new voices stay atomic.
-            const division = voicePulseDivision(voice, pulse);
+            // Extra cell-detail sub-hits at (cell + k/d) of this phrase cycle.
+            // Each phrase cell owns its own divisions/sub-hits.
+            const division = voicePulseDivision(voice, masterStep);
             if (division > 1 && stepDuration > 0) {
-                const mask = subMaskAt(voice, pulse);
+                const mask = subMaskAt(voice, masterStep);
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;
                     const subHitTime = hitTime + (k / division) * stepDuration;
@@ -94,7 +93,7 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         if (state.followPlayhead[lane.cycleKey] === false) {
             step = state.visibleCycle[lane.cycleKey] * lane.groupCount + (active % lane.groupCount);
         }
-        const cellIndex = ((active % lane.groupCount) + lane.groupCount) % lane.groupCount;
+        const detailIndex = ((step % lane.count()) + lane.count()) % lane.count();
         lane.voices.forEach((voice, vi) => {
             const ch = lane.voiceChannels[vi];
             if (!ch) return;
@@ -103,9 +102,9 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
                 playSingleChannel(state, ch, globalVolume, hitTime);
             }
             // Extra group-cell sub-hits at fractions of the whole group cell.
-            const division = voicePulseDivision(voice, cellIndex);
+            const division = voicePulseDivision(voice, detailIndex);
             if (division > 1 && stepDuration > 0) {
-                const mask = subMaskAt(voice, cellIndex);
+                const mask = subMaskAt(voice, detailIndex);
                 const cellDuration = groupSize * stepDuration;
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;

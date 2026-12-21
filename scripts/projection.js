@@ -64,10 +64,12 @@ export function computeProjectedTicks(state, lane, voice) {
             if (voice.selected[i]) ticks.push(i % mainTeeth);
         }
         if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
-            for (let pulse = 0; pulse < mainTeeth; pulse++) {
-                const mask = subMaskAt(voice, pulse);
+            const limit = Math.min(voice.selected.length, start + mainTeeth);
+            for (let step = start; step < limit; step++) {
+                const pulse = step - start;
+                const mask = subMaskAt(voice, step);
                 if (!mask) continue;
-                const division = voicePulseDivision(voice, pulse);
+                const division = voicePulseDivision(voice, step);
                 if (division <= 1) continue;
                 for (let k = 1; k < division; k++) {
                     if (hasSubHit(mask, k)) ticks.push(pulse + k / division);
@@ -88,10 +90,11 @@ export function computeProjectedTicks(state, lane, voice) {
             ticks.push(tick);
         }
         if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
-            for (let cell = 0; cell < groupCount; cell++) {
-                const mask = subMaskAt(voice, cell);
+            for (let step = start; step < end; step++) {
+                const cell = step - start;
+                const mask = subMaskAt(voice, step);
                 if (!mask) continue;
-                const division = voicePulseDivision(voice, cell);
+                const division = voicePulseDivision(voice, step);
                 if (division <= 1) continue;
                 const onsetTick = cell * groupSize + phase;
                 for (let k = 1; k < division; k++) {

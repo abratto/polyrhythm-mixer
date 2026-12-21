@@ -1743,12 +1743,13 @@ function drawMasterCycleTimeline(ctx, state, lanes, startX, y, width, cycleProgr
             const x = startX + (i - cycleSlotStart) * pixelPerTooth;
             drawTimelineMarker(ctx, x, y - yOffset, '#ff9100', 'dot', 4);
         }
-        // Pulse-detail extra sub-hits (smaller dots at fractional pulse positions)
+        // Cell-detail extra sub-hits (smaller dots at fractional pulse positions)
         if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
             for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
-                const mask = subMaskAt(voice, pulse);
+                const detailIndex = cycleSlotStart + pulse;
+                const mask = subMaskAt(voice, detailIndex);
                 if (!mask) continue;
-                const division = voicePulseDivision(voice, pulse);
+                const division = voicePulseDivision(voice, detailIndex);
                 if (division <= 1) continue;
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;
@@ -1879,17 +1880,17 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                 drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ff9100', 'dot', 4);
             }
         });
-        // Pulse-detail sub-hits repeat with each master cycle.
+        // Cell-detail sub-hits repeat with the master phrase.
         if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
-            for (let pulse = 0; pulse < state.mainTeeth; pulse++) {
-                const mask = subMaskAt(voice, pulse);
+            for (let step = 0; step < masterRepeatSteps; step++) {
+                const mask = subMaskAt(voice, step);
                 if (!mask) continue;
-                const division = voicePulseDivision(voice, pulse);
+                const division = voicePulseDivision(voice, step);
                 if (division <= 1) continue;
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;
-                    const base = pulse + k / division;
-                    for (let pos = base; pos < totalSteps; pos += state.mainTeeth) {
+                    const base = step + k / division;
+                    for (let pos = base; pos < totalSteps; pos += masterRepeatSteps) {
                         drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ffb866', 'dot', 2.5);
                     }
                 }
@@ -1913,13 +1914,13 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                     drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 4);
                 }
             });
-            // Group-cell-detail sub-hits repeat with each grouping phrase cycle.
+            // Cell-detail sub-hits are stored per phrase cell and repeat with
+            // the grouping phrase.
             if (Array.isArray(voice.subMask) && voice.subMask.some(Boolean)) {
                 for (let i = 0; i < lane.count(); i++) {
-                    const cell = ((i % lane.groupCount) + lane.groupCount) % lane.groupCount;
-                    const mask = subMaskAt(voice, cell);
+                    const mask = subMaskAt(voice, i);
                     if (!mask) continue;
-                    const division = voicePulseDivision(voice, cell);
+                    const division = voicePulseDivision(voice, i);
                     if (division <= 1) continue;
                     for (let k = 1; k < division; k++) {
                         if (!hasSubHit(mask, k)) continue;

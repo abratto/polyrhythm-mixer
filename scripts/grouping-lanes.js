@@ -55,8 +55,8 @@ function nearestValue(values, target) {
 function makeVoice() {
     return {
         selected: [],
-        pulseDivisions: [], // per-group-cell subdivision counts (one per group)
-        subMask: [], // per-group-cell sub-hit bitmasks
+        pulseDivisions: [], // per-phrase-cell subdivision counts (one per group per cycle)
+        subMask: [], // per-phrase-cell sub-hit bitmasks
         buttons: [],
         nudgeOffset: 0,
         channel: null,
@@ -184,7 +184,7 @@ export function addGroupingVoice(lane) {
         else voice.selected[0] = true;
     }
     const voiceIndex = lane.voices.length;
-    ensureVoicePulseDetail(voice, lane.groupCount);
+    ensureVoicePulseDetail(voice, lane.count());
     lane.voices.push(voice);
 
     const channel = createVoiceChannel(lane.container, voiceIndex, lane.channelPrefix,
@@ -213,7 +213,7 @@ function resizeLaneVoices(lane, { fillNew = false } = {}) {
         const copy = Math.min(old.length, length);
         for (let i = 0; i < copy; i++) next[i] = old[i];
         voice.selected = next;
-        ensureVoicePulseDetail(voice, lane.groupCount);
+        ensureVoicePulseDetail(voice, lane.count());
         voice.nudgeOffset = 0;
     });
 }
@@ -227,7 +227,7 @@ function resetLaneVoicesToDefault(lane) {
     lane.voices.forEach((voice, i) => {
         voice.selected = new Array(length).fill(isPulseLane && i === 0);
         if (!isPulseLane && i === 0 && length > 0) voice.selected[0] = true;
-        resetVoicePulseDetail(voice, lane.groupCount);
+        resetVoicePulseDetail(voice, lane.count());
         voice.nudgeOffset = 0;
     });
 }
@@ -261,7 +261,7 @@ function buildLaneRow(lane, state) {
         normalizePhase(lane);
         resizeLaneVoices(lane, { fillNew: false });
         // New cell meanings → reset cell detail to atomic.
-        lane.voices.forEach(voice => resetVoicePulseDetail(voice, lane.groupCount));
+        lane.voices.forEach(voice => resetVoicePulseDetail(voice, lane.count()));
         rebuildGroupingLane(lane);
     });
     gGroup.append(gLabel, gSel);
@@ -414,7 +414,7 @@ function renderLaneRow(lane, index) {
     lane._lastStep = -1;
     if (lane.voices.length === 0) addGroupingVoice(lane);
     lane.voices.forEach(v => {
-        ensureVoicePulseDetail(v, lane.groupCount);
+        ensureVoicePulseDetail(v, lane.count());
         v._currentIndex = undefined;
     });
     // Capture the previous row before buildLaneRow overwrites lane.rootEl.
@@ -637,7 +637,7 @@ export function syncGroupingLanesToFrame() {
         }
         // groupSize depends on mainTeeth, so the offset can go out of range.
         normalizePhase(lane);
-        lane.voices.forEach(voice => ensureVoicePulseDetail(voice, lane.groupCount));
+        lane.voices.forEach(voice => ensureVoicePulseDetail(voice, lane.count()));
     });
 
     _lastSyncedFrame = frame;
@@ -725,7 +725,7 @@ export function restoreGroupingLanes(data, applyVoiceState) {
             if (!voice) return;
             voice.selected = new Array(lane.count()).fill(false);
             if (applyVoiceState) applyVoiceState(voice, lane, vd);
-            ensureVoicePulseDetail(voice, lane.groupCount);
+            ensureVoicePulseDetail(voice, lane.count());
         });
     });
 

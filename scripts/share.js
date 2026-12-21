@@ -5,15 +5,17 @@
  * can share their configurations. Supports versioned payloads with automatic
  * migration from older formats, and fails silently on invalid data.
  *
- * Payload structure (v10):
- *   { v: 10, m: { A, B, masterPhrase, ... }, p: { m: [], gl: [voiceLane...] }, c: { driver, ... } }
+ * Payload structure (v11):
+ *   { v: 11, m: { A, B, masterPhrase, ... }, p: { m: [], gl: [voiceLane...] }, c: { driver, ... } }
  *
- * v10 retires the fixed Master lane: every sequenced voice is a grouping-lane
+ * v10 retired the fixed Master lane: every sequenced voice is a grouping-lane
  * entry in `p.gl` (linked 'P' for the pulse-grid voice, 'A'/'B' for meters,
  * null for user voices). Old `p.m` master voices migrate into a linked P lane.
- * Voices may carry `pd` (per-cell subdivision counts) and `sm` (per-cell
- * sub-hit masks). Older payloads load with all cells atomic.
- * Migration: v0-v9 payloads are automatically converted to v10 on load.
+ * v11 stores voice `pd` (subdivision counts) and `sm` (sub-hit bitmasks) per
+ * phrase cell (`groupCount * cycles` entries), so each phrase cycle keeps its
+ * own subdivision pattern. v10's per-cycle-cell arrays are repeated across the
+ * lane's cycles during migration. Older payloads load with all cells atomic.
+ * Migration: v0-v10 payloads are automatically converted to v11 on load.
  * Future versions (v > current) are rejected.
  */
 
@@ -21,7 +23,7 @@ import { lcm } from './math.js';
 import { serializeGroupingLanes, restoreGroupingLanes } from './grouping-lanes.js';
 import { clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
 
-const SHARE_VERSION = 10;
+const SHARE_VERSION = 11;
 
 // Meter values accepted on restore. Keep in sync with the #rhythmA / #rhythmB
 // option lists in index.html so shared/saved rhythms don't silently downgrade
@@ -484,6 +486,56 @@ function migrateV9toV10(payload) {
     return payload;
 }
 
+/** Repeats a v10 per-cycle cell-detail array across a phrase's cycles so v11
+ * stores one subdivision/sub-hit entry per phrase cell. */
+function repeatPhraseDetail(values, cellsPerCycle, cycles, fallback) {
+    if (!Array.isArray(values)) return values;
+    const cells = Math.max(0, Math.floor(cellsPerCycle || 0));
+    const count = Math.max(1, Math.floor(cycles || 1));
+    if (!cells) return values;
+    const out = new Array(cells * count);
+    for (let cycle = 0; cycle < count; cycle++) {
+        for (let cell = 0; cell < cells; cell++) {
+            const value = values[cell];
+            out[cycle * cells + cell] = value === undefined || value === null ? fallback : value;
+        }
+    }
+    return out;
+}
+
+/** v10 → v11: subdivision detail becomes per phrase cell instead of per cell
+ * shared across every cycle of the phrase. */
+function migrateV10toV11(payload) {
+    const p = payload.p;
+    const m = payload.m;
+    if (p && typeof p === 'object') {
+        if (Array.isArray(p.gl)) {
+            p.gl.forEach(entry => {
+                if (!entry || typeof entry !== 'object') return;
+                const cells = Number.isInteger(entry.g) ? entry.g : 0;
+                const cycles = clampInteger(entry.c, 1, 8) ?? 1;
+                if (!cells || !Array.isArray(entry.v)) return;
+                entry.v.forEach(vd => {
+                    if (!vd || typeof vd !== 'object') return;
+                    if (Array.isArray(vd.pd)) vd.pd = repeatPhraseDetail(vd.pd, cells, cycles, 1);
+                    if (Array.isArray(vd.sm)) vd.sm = repeatPhraseDetail(vd.sm, cells, cycles, 0);
+                });
+            });
+        }
+        if (Array.isArray(p.m) && p.m.length) {
+            const frame = lcm(m?.A || 1, m?.B || 1);
+            const cycles = clampInteger(m?.masterPhrase, 1, 8) ?? 1;
+            p.m.forEach(vd => {
+                if (!vd || typeof vd !== 'object') return;
+                if (Array.isArray(vd.pd)) vd.pd = repeatPhraseDetail(vd.pd, frame, cycles, 1);
+                if (Array.isArray(vd.sm)) vd.sm = repeatPhraseDetail(vd.sm, frame, cycles, 0);
+            });
+        }
+    }
+    payload.v = 11;
+    return payload;
+}
+
 /**
  * Runs the appropriate migration functions based on the payload version.
  * Throws if the payload is invalid or from a future (unsupported) version.
@@ -536,6 +588,11 @@ export function migratePayload(payload) {
     // v9 → v10 (fixed Master lane becomes a linked pulse-grid voice lane)
     if (payload.v === 9) {
         payload = migrateV9toV10(payload);
+    }
+
+    // v10 → v11 (per-cell detail becomes per phrase cell)
+    if (payload.v === 10) {
+        payload = migrateV10toV11(payload);
     }
 
     // Reject payloads from future versions
@@ -646,17 +703,18 @@ function restoreFromPayload(payload, deps) {
              lane.voices.length = 0;
              voiceData.forEach((vd) => {
                  const voice = { selected: [], pulseDivisions: [], subMask: [], buttons: [], nudgeOffset: 0, channel: null, _channelState: vd };
+                 const phraseCells = Math.max(1, state.masterPhraseSteps || state.mainTeeth);
                  voice.selected = new Array(lane.count()).fill(false);
                  applySelectedIndexes(voice.selected, vd.s);
-                 resetVoicePulseDetail(voice, state.mainTeeth);
+                 resetVoicePulseDetail(voice, phraseCells);
                  if (Array.isArray(vd.pd)) {
-                     vd.pd.slice(0, state.mainTeeth).forEach((value, i) => {
+                     vd.pd.slice(0, phraseCells).forEach((value, i) => {
                          voice.pulseDivisions[i] = clampPulseDivision(value);
                      });
                  }
-                 ensureVoicePulseDetail(voice, state.mainTeeth);
+                 ensureVoicePulseDetail(voice, phraseCells);
                  if (Array.isArray(vd.sm)) {
-                     vd.sm.slice(0, state.mainTeeth).forEach((mask, i) => {
+                     vd.sm.slice(0, phraseCells).forEach((mask, i) => {
                          voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
                      });
                  }
@@ -671,17 +729,18 @@ function restoreFromPayload(payload, deps) {
         // this shape before restore, so a missing `gl` falls back to defaults.
         if (Array.isArray(payload.p.gl)) {
             restoreGroupingLanes(payload.p.gl, (voice, lane, vd) => {
-                voice.selected = new Array(lane.count()).fill(false);
+                const phraseCells = Math.max(1, lane.count());
+                voice.selected = new Array(phraseCells).fill(false);
                 applySelectedIndexes(voice.selected, vd.s);
-                resetVoicePulseDetail(voice, lane.groupCount);
+                resetVoicePulseDetail(voice, phraseCells);
                 if (Array.isArray(vd.pd)) {
-                    vd.pd.slice(0, lane.groupCount).forEach((value, i) => {
+                    vd.pd.slice(0, phraseCells).forEach((value, i) => {
                         voice.pulseDivisions[i] = clampPulseDivision(value);
                     });
                 }
-                ensureVoicePulseDetail(voice, lane.groupCount);
+                ensureVoicePulseDetail(voice, phraseCells);
                 if (Array.isArray(vd.sm)) {
-                    vd.sm.slice(0, lane.groupCount).forEach((mask, i) => {
+                    vd.sm.slice(0, phraseCells).forEach((mask, i) => {
                         voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
                     });
                 }

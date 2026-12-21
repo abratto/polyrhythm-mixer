@@ -69,4 +69,18 @@ assert.equal(projectionLabel({ groupCount: 6, channelPrefix: 'grouping_7' }, 2),
     }
 }
 
+{
+    const lane = groupingLane({
+        groupCount: 4,
+        cycles: 2,
+        selected: [true, false, false, false, true, false, false, false]
+    });
+    lane.voices[0].pulseDivisions = [2, 1, 1, 1, 1, 1, 1, 1];
+    lane.voices[0].subMask = [2, 0, 0, 0, 0, 0, 0, 0];
+    assert.deepEqual(computeProjectedTicks(groupingState(12, 0, 2), lane, lane.voices[0]), [0, 1.5],
+        'Cycle 1 should project its own cell-detail sub-hit.');
+    assert.deepEqual(computeProjectedTicks(groupingState(12, 1, 2), lane, lane.voices[0]), [0],
+        'Cycle 2 without cell detail should not inherit cycle 1 sub-hits.');
+}
+
 console.log('Projection checks passed.');

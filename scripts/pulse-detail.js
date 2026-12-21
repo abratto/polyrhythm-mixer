@@ -1,25 +1,22 @@
 /**
  * pulse-detail.js — Per-voice, per-cell subdivision metadata and helpers.
  *
- * These helpers are generic over a voice's cell count:
- *   - master voices: cells are the masterTeeth pulses (one per cycle)
- *   - grouping-lane voices: cells are the lane's groupCount equal groups
+ * These helpers are generic over a voice's phrase cell count:
+ *   - master voices: masterPhraseSteps pulses across the phrase
+ *   - grouping-lane voices: groupCount * cycles equal groups across the phrase
  *
- * Each voice owns:
- *   - voice.pulseDivisions[c] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
- *   - voice.subMask[c]        = bitmask of extra hits at sub-slots 1..d-1
+ * Each phrase cell has its own entry:
+ *   - voice.pulseDivisions[i] = d   (1..MAX_PULSE_DIVISION, 1 = undivided)
+ *   - voice.subMask[i]        = bitmask of extra hits at sub-slots 1..d-1
+ * where i = cycle * cellsPerCycle + cell.
  *
- * Slot 0 of every cell is the existing onset (voice.selected). A new voice
- * starts with every cell undivided (`pulseDivisions` all 1, `subMask` all 0).
- * Dividing a cell does NOT change the cycle length or any other lane's timing:
- * an extra hit at slot k of cell c sounds at (c + k/d) cells from the cycle
- * start — a fraction of one master pulse for master cells, or a fraction of
- * one group cell for grouping lanes.
- *
- * Subdivisions repeat each cycle (they are properties of the voice's cell
- * grid, not of a phrase cycle). Cell-detail onset edits and pastes therefore
- * apply a cell's onset across every phrase cycle so its repeated pattern stays
- * aligned.
+ * Slot 0 of every cell is the existing onset (voice.selected[i]). A new voice
+ * (or a newly added phrase cycle) starts with every cell undivided
+ * (`pulseDivisions` all 1, `subMask` all 0). Dividing a cell does NOT change
+ * the cycle length or any other lane's timing: an extra hit at slot k of cell c
+ * in cycle y sounds at (c + k/d) cells from that cycle's start — a fraction of
+ * one master pulse for master cells, or a fraction of one group cell for
+ * grouping lanes.
  */
 
 export const MAX_PULSE_DIVISION = 8;
@@ -92,13 +89,18 @@ export function resetVoicePulseDetail(voice, mainTeeth) {
     return voice;
 }
 
-/** Applies one division count to every pulse of a voice, clamping existing
- * sub-hit bits to the new slot count. Does not create new sub-hits. */
-export function applyVoicePulseDivision(voice, mainTeeth, division) {
+/** Applies one division count to a voice's cells (or a slice of them),
+ * clamping existing sub-hit bits to the new slot count. Does not create new
+ * sub-hits. */
+export function applyVoicePulseDivision(voice, cellCount, division, start = 0, count = null) {
     if (!voice) return voice;
-    ensureVoicePulseDetail(voice, mainTeeth);
+    ensureVoicePulseDetail(voice, cellCount);
     const d = clampPulseDivision(division);
-    for (let p = 0; p < voice.pulseDivisions.length; p++) {
+    const total = voice.pulseDivisions.length;
+    const from = Math.max(0, Math.min(total, Math.floor(Number(start) || 0)));
+    const span = count == null ? total - from : Math.max(0, Math.floor(Number(count) || 0));
+    const to = Math.min(total, from + span);
+    for (let p = from; p < to; p++) {
         voice.pulseDivisions[p] = d;
         voice.subMask[p] = clampSubMask(voice.subMask[p], d);
     }
@@ -156,23 +158,6 @@ export function writePulseCellToAll(voice, mainTeeth, cell) {
     const mask = clampSubMask(cell.subMask, division);
     voice.pulseDivisions.fill(division);
     voice.subMask.fill(mask);
-}
-
-/** Sets one cell's onset for every phrase cycle of a voice. Cell detail
- * repeats each cycle, so editing a cell's onset from the cell-detail editor
- * (or pasting a captured cell) keeps the full cell pattern aligned across
- * cycles instead of leaving earlier cycles with orphaned sub-hits. */
-export function setVoiceCellOnsetAcrossCycles(voice, cellCount, cellIndex, on) {
-    if (!voice || !Array.isArray(voice.selected)) return voice;
-    const count = Math.max(0, Math.floor(cellCount || 0));
-    if (!count || !voice.selected.length) return voice;
-    const cell = ((cellIndex % count) + count) % count;
-    const value = !!on;
-    for (let base = 0; base < voice.selected.length; base += count) {
-        const index = base + cell;
-        if (index < voice.selected.length) voice.selected[index] = value;
-    }
-    return voice;
 }
 
 /** Number of active slots in a captured cell (onset + extra sub-hits). */

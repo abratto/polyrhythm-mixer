@@ -27,7 +27,7 @@ function migrate(payload) {
     });
 
     const [pulseLane, laneA, laneB] = payload.p.gl;
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.equal(laneA.lk, 'A');
     assert.equal(laneA.ph, 1);
     assert.equal(laneB.lk, 'B');
@@ -155,7 +155,7 @@ function migrate(payload) {
         p: { m: [{ s: [0] }], gl: [], aw: { s: [] }, bw: { s: [] } },
         c: {}
     });
-    assert.equal(payload.v, 10);
+    assert.equal(payload.v, 11);
     assert.deepEqual(payload.p.m, []);
     assert.equal(payload.p.gl.length, 1);
     assert.deepEqual(payload.p.gl[0], {

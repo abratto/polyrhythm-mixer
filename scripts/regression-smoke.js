@@ -380,31 +380,43 @@ async function run() {
         await page.reload({ waitUntil: 'networkidle' });
         await waitForApp();
 
-        // Cell-detail onsets edited while pinned to a later phrase cycle must
-        // carry across every cycle, keeping subdivided cells aligned instead of
-        // leaving an earlier cycle with orphaned sub-hits.
-        const cellDetailPhraseRow = '#groupingLanesContainer .grouping-lane-row:nth-child(1)';
+        // Cell detail is stored per phrase cycle: subdividing cells in cycle 1
+        // must not leak that subdivision into cycle 2, and each cycle keeps its
+        // own independent pattern.
+        const cellDetailPhraseRow = '#groupingLanesContainer .grouping-lane-row:nth-child(3)';
         await page.locator(`${cellDetailPhraseRow} .voice-row:first-child .rail-toggle-btn`).click();
         await setSelect(`${cellDetailPhraseRow} .grouping-cycles-select`, 2);
-        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
         await page.locator(`${cellDetailPhraseRow} .pulse-detail-toggle-btn`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="1"]`).click();
+        const cellDetailState = async (index) => page.locator(`${cellDetailPhraseRow} .voice-row:first-child .step-btn`).nth(index)
+            .evaluate(btn => ({
+                active: btn.classList.contains('active'),
+                ticks: Array.from(btn.querySelectorAll('.pulse-subtick')).map(tick => tick.classList.contains('is-hit'))
+            }));
+        const cycleOneCell = await cellDetailState(0);
+        assert(same(cycleOneCell, { active: true, ticks: [true, true] }),
+            'Cycle 1 should keep its own subdivided cell pattern.', cycleOneCell);
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
+        const cycleTwoCellBefore = await cellDetailState(0);
+        const cycleTwoDivision = await page.locator(`${cellDetailPhraseRow} .pulse-division-btn.active`).textContent();
+        const cycleTwoStripDivisions = await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count();
+        assert(same(cycleTwoCellBefore, { active: false, ticks: [] }) &&
+            cycleTwoDivision?.trim() === '÷1' && cycleTwoStripDivisions === 0,
+            'Cycle 2 should start atomic instead of inheriting cycle 1 cell detail.',
+            { cycleTwoCellBefore, cycleTwoDivision, cycleTwoStripDivisions });
         await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn[data-pulse="1"]`).click();
         await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
         await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="1"]`).click();
-        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="0"]`).click();
-        const cellOneOnsetsAndTicks = async () => page.locator(`${cellDetailPhraseRow} .voice-row:first-child .step-btn`).nth(1)
-            .evaluate(btn => ({
-                active: btn.classList.contains('active'),
-                pressed: btn.getAttribute('aria-pressed'),
-                ticks: Array.from(btn.querySelectorAll('.pulse-subtick')).map(tick => tick.classList.contains('is-hit'))
-            }));
-        const cycleTwoCell = await cellOneOnsetsAndTicks();
+        const cycleTwoSecondCell = await cellDetailState(1);
         await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Previous cycle"]`).click();
-        const cycleOneCell = await cellOneOnsetsAndTicks();
-        assert(same(cycleTwoCell, { active: true, pressed: 'true', ticks: [true, true] }) &&
-            same(cycleOneCell, { active: true, pressed: 'true', ticks: [true, true] }),
-            'A cell onset set while pinned to a later phrase cycle should carry across every phrase cycle with its sub-hits.',
-            { cycleTwoCell, cycleOneCell });
+        const cycleOneCellAgain = await cellDetailState(0);
+        const cycleOneSecondCell = await cellDetailState(1);
+        assert(same(cycleTwoSecondCell, { active: false, ticks: [false, true] }) &&
+            same(cycleOneCellAgain, { active: true, ticks: [true, true] }) &&
+            same(cycleOneSecondCell, { active: true, ticks: [] }),
+            'Each phrase cycle should retain only its own subdivision detail after switching cycles.',
+            { cycleTwoSecondCell, cycleOneCellAgain, cycleOneSecondCell });
         await page.locator('#resetBtn').click();
         await waitForApp();
         assert(await page.locator(`${cellDetailPhraseRow} .grouping-cycles-select`).inputValue() === '1',
@@ -825,7 +837,7 @@ async function run() {
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('alans-polyrhythm-mixer-saved-rhythms') || '[]').some(item => String(item.name || '').startsWith('Regression Save ')));
 
         const savedPayload = await page.evaluate(({ key, name }) => JSON.parse(localStorage.getItem(key)).find(item => item.name === name)?.payload, { key: SAVED_RHYTHMS_KEY, name: testName });
-        assert(savedPayload?.v === 10, 'Saved rhythm should use the current payload version.', savedPayload);
+        assert(savedPayload?.v === 11, 'Saved rhythm should use the current payload version.', savedPayload);
         assert(savedPayload?.m?.masterVolume === 72, 'Saved rhythm should include Master Volume.', savedPayload?.m);
         assert(savedPayload?.p?.gl?.[1]?.v?.[0]?.o === 1, 'Saved rhythm should include the second grouping lane\'s solo state.', savedPayload?.p?.gl?.[1]);
         assert(savedPayload?.p?.gl?.[1]?.ph === 1, 'Saved rhythm should include the A voice\'s pulse offset.', savedPayload?.p?.gl?.[1]);
