@@ -100,7 +100,7 @@ async function run() {
     page.on('pageerror', error => pageErrors.push(error.message));
 
     await page.goto(`${BASE_URL}/?cache-bust=frame-probe-${Date.now()}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#masterGrid .voice-row:first-child .step-btn', { timeout: 10000 });
+    await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .voice-row:first-child .step-btn', { timeout: 10000 });
     await page.locator('#polyrhythmView > summary').click();
 
     if (DENSE) {
@@ -110,9 +110,10 @@ async function run() {
         await page.locator('#rhythmB').dispatchEvent('change');
     }
 
-    // Add grouping voice lanes (each is one voice with its own grouping) to
-    // stress the Rhythm Tracks list, scheduler, and timeline.
-    for (let i = 2; i < LANES; i++) {
+    // Add voice lanes (each is one voice with its own grouping) to stress the
+    // Rhythm Tracks list, scheduler, and timeline.
+    const initialLanes = await page.locator('#groupingLanesContainer .grouping-lane-row').count();
+    for (let i = initialLanes; i < LANES; i++) {
         await page.locator('#groupingLanesContainer .add-voice-btn').click();
         await page.waitForTimeout(40);
     }
