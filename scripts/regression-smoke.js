@@ -566,11 +566,15 @@ async function run() {
         assert(same(reasserted.groupingValues, ['90', '5', '18']), 'Picking a new meter should recreate the pulse-grid, A and B voices.', reasserted);
         const reassertedActive = await snapshot();
         assert(same(reassertedActive.active.A1, [0, 1, 2, 3, 4]), 'The recreated Meter A voice should be pre-tapped with the 5-pulse.', reassertedActive.active);
-        // New voices inherit the active voice's grouping/timing settings.
+        // New voices inherit the active voice's grouping/offset, but start at 1 phrase cycle.
+        await expandGroupingRails();
+        await setSelect('#groupingLanesContainer .grouping-lane-row:nth-child(2) .grouping-cycles-select', 2);
         await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .step-btn').first().click();
         await page.locator('#groupingLanesContainer .add-voice-btn').click();
         const addedValues = (await groupingFrameSnapshot()).groupingValues;
         assert(same(addedValues, ['90', '5', '18', '5']), 'Adding a voice should inherit the active voice grouping.', addedValues);
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').last().locator('.grouping-cycles-select').inputValue() === '1',
+            'A new voice should start with Phrase Length 1 instead of inheriting the active voice phrase length.');
 
         // Restore the 12×18 frame the following reset assertion expects.
         await setSelect('#rhythmA', 12);

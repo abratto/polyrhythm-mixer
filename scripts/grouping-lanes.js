@@ -522,9 +522,9 @@ function ensureCycleKeys(deps) {
     });
 }
 
-/** Adds a new voice lane. By default it inherits the active voice's grouping,
- * phrase length, and offset so layered voices can share the same grid; the
- * user can then change any of those independently. */
+/** Adds a new voice lane. By default it inherits the active voice's grouping
+ * and offset so layered voices can share the same grid, but starts with a
+ * fresh one-cycle phrase length (pattern span is not grid geometry). */
 export function addGroupingLane(groupCount = null) {
     if (!_deps) return null;
     const { state, lanes } = _deps;
@@ -543,7 +543,7 @@ export function addGroupingLane(groupCount = null) {
     }
     const lane = makeLane(state, {
         groupCount: count,
-        cycles: active ? active.cycles : 1,
+        cycles: 1,
         linked: null
     });
     if (active) {

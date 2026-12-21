@@ -16,7 +16,7 @@ The **audio clock drives the visual**. The master wheel angle is computed from t
 
 - **Polyrhythm sequencers** — Meter A and Meter B pulse lanes with individual tooth selection; each tooth lights up independently on click and triggers its own sound, gear dot, and spoke
 - **Voice lanes** — The Rhythm Tracks area is a flat list of voices; each voice is one lane with its own Grouping, Phrase Length, Offset, pattern, instrument, and mix controls. The default voices are the 12-group pulse grid (matching the LCM frame; it follows the frame when meters change), plus the linked Meter A and Meter B groupings (e.g. 6 and 4 groups for 6 against 4).
-- **Independent groupings** — Any voice can be repointed at any divisor of the master cycle (including a single group) without affecting the others. **+ Voice** adds a voice and inherits the active voice's grouping, phrase length, and offset by default.
+- **Independent groupings** — Any voice can be repointed at any divisor of the master cycle (including a single group) without affecting the others. **+ Voice** adds a voice and inherits the active voice's grouping and offset by default (its Phrase Length starts fresh at 1 cycle).
 - **Grouping offset** — Each group cell is subdivided into its pulses; the **Offset** nudge shifts where the grouping starts within its group (e.g. the four distinct 3-against-4s of a 3-against-4 frame)
 - **Per-voice cell detail** — Open a voice's collapsible rail and click **÷ Group** to divide any group cell into sub-slots (for the 12-group pulse-grid voice, each cell is one master pulse; for a 6-group voice in 6 against 4, each cell spans 2 master pulses). The editor is scoped to one voice at a time; newly added voices start atomic with every cell undivided. The cycle length, frame, and other voices stay unchanged.
 - **Per-lane controls** — Instrument select, volume, solo, and mute are colocated with each sequencer
@@ -43,7 +43,7 @@ All sounds are synthesized in real-time:
 1. **Pick a polyrhythm** — Select Meter A and Meter B values (2–24)
 2. **Enable audio** — Press Enable Audio (required by browser autoplay policy)
 3. **Tap steps** — Click steps in any voice lane in Rhythm Tracks. Each voice lane shows one box per group cell, with the underlying pulses visible as segments.
-4. **Add voices** — In Rhythm Tracks, click **+ Voice** to add a voice lane. A new voice inherits the active voice's Grouping, Phrase Length, and Offset by default; change its Grouping dropdown to pick any equal division of the master cycle for that voice independently.
+4. **Add voices** — In Rhythm Tracks, click **+ Voice** to add a voice lane. A new voice inherits the active voice's Grouping and Offset by default (Phrase Length starts at 1 cycle); change its Grouping dropdown to pick any equal division of the master cycle for that voice independently.
 5. **Set the offset** — Each group box is split into its pulses; nudge **Offset** to start the grouping on a different pulse (e.g. the four distinct 3-against-4s)
 6. **Layer voices** — Add as many voices as needed; each is its own track with its own pattern, instrument, and mix.
 7. **Extend phrases** — Set each voice's Phrase Length to 2–8 cycles for longer repeating patterns.
@@ -55,7 +55,7 @@ All sounds are synthesized in real-time:
 
 The **Polyrhythm Beat Scheme** defines the *frame*: Meter A and Meter B set the master cycle to `LCM(A, B)` pulses. **Rhythm Tracks** then sequences that frame as a flat list of **voice lanes**.
 
-Each voice lane is one voice and one **equal division** of the master cycle. Pick a group count (any divisor of the frame) and the lane shows one box per group. The default voices are a pulse-grid voice (group count = `LCM(A, B)`, following the frame) and the linked A/B voices (e.g. 6 and 4 groups for 6 against 4). **+ Voice** adds another voice inheriting the active voice's grouping/timing by default — each voice keeps its own Grouping, phrase length, offset, instrument, and controls, independent of the others.
+Each voice lane is one voice and one **equal division** of the master cycle. Pick a group count (any divisor of the frame) and the lane shows one box per group. The default voices are a pulse-grid voice (group count = `LCM(A, B)`, following the frame) and the linked A/B voices (e.g. 6 and 4 groups for 6 against 4). **+ Voice** adds another voice inheriting the active voice's grouping and offset by default, with Phrase Length starting at 1 cycle — each voice keeps its own Grouping, phrase length, offset, instrument, and controls, independent of the others.
 
 Each box is split into its pulses. Groups are numbered in order within each master cycle, with each number on the highlighted pulse where that group starts. The **Offset** nudge (`← 2/4 →`) slides the numbered start by one pulse, wrapping within the group without changing its number.
 Voice boxes omit master beat/bar accents, keeping the pulse divisions and numbered starts visually distinct. Selected voice steps use muted, slate-blended fills so the playhead stays distinct across themes; selection borders remain bright.
