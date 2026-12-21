@@ -6138,3 +6138,28 @@
         #masterPatternControls[hidden] {
             display: none !important;
         }
+
+
+        /* Pulse-grid voices (groupSize === 1) render as plain step grids; keep
+           their paint work light so many voices don't cause frame hitches. */
+        .step-btn.grouping-plain-btn {
+            background: var(--step-bg);
+            border-color: var(--step-border);
+            color: var(--step-fg);
+            box-shadow: inset 3px 0 0 0 color-mix(in srgb, var(--lane-accent, #ff9100) 70%, transparent);
+        }
+        .step-btn.grouping-plain-btn.active {
+            background: color-mix(in srgb, var(--lane-accent, #ff9100) 55%, var(--step-bg));
+            border-color: #ffffff;
+            color: #ffffff;
+            box-shadow: 0 0 6px color-mix(in srgb, var(--lane-accent, #ff9100) 35%, transparent);
+        }
+        .step-btn.grouping-plain-btn.current {
+            box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--current) 70%, transparent);
+        }
+        .grouping-lane-row .voice-steps:not(.grouping-overlay-mode) .lane-playhead {
+            background: color-mix(in srgb, var(--playhead) 8%, transparent);
+            border-left: 1px solid color-mix(in srgb, var(--playhead) 55%, transparent);
+            border-right: 1px solid color-mix(in srgb, var(--playhead) 55%, transparent);
+            box-shadow: none;
+        }

@@ -546,10 +546,21 @@ function applyPulseSubTicks(btn, lane, voice, pulseIndex, phraseIndex, state) {
     btn.appendChild(ticks);
 }
 
+/** Grouping lanes only need the underlay/overlay grid when a group spans
+ * multiple master pulses. Pulse-grid voices (groupSize === 1) render as a
+ * plain step grid, avoiding a duplicate underlay cell per pulse. */
+function usesGroupingOverlayGrid(lane, state) {
+    if (!lane?.groupingOverlay || !state || !Number.isInteger(state.mainTeeth) || state.mainTeeth <= 0) return false;
+    const groupCount = Number(lane.groupCount);
+    if (!Number.isInteger(groupCount) || groupCount <= 0) return false;
+    return state.mainTeeth / groupCount > 1;
+}
+
 function createStepButton(lane, voice, i, actualIndex, state = null) {
     actualIndex = actualIndex ?? i;
     const btn = document.createElement('button');
-    btn.className = `step-btn ${lane.className}`;
+    const plainGroupingGrid = lane.groupingOverlay && !usesGroupingOverlayGrid(lane, state);
+    btn.className = `step-btn ${lane.className}${plainGroupingGrid ? ' grouping-plain-btn' : ''}`;
     btn.id = `${lane.stepId}-${i}`;
     btn.textContent = lane.textForStep(i);
     if (!lane.groupingOverlay && typeof lane.stepSlices === 'function') {
@@ -924,7 +935,8 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     const stepsContainer = document.createElement('div');
     stepsContainer.className = 'voice-steps';
     stepsContainer.style.position = 'relative';
-    if (lane.groupingOverlay && Number.isInteger(state?.mainTeeth) && state.mainTeeth > 0) {
+    const overlayGrid = usesGroupingOverlayGrid(lane, state);
+    if (overlayGrid) {
         stepsContainer.classList.add('grouping-overlay-mode');
     }
     if (!lane.groupingOverlay && typeof lane.stepSlices === 'function' && Number.isInteger(state?.mainTeeth) && state.mainTeeth > 0) {
@@ -932,7 +944,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     }
 
     let stepsMount = stepsContainer;
-    if (lane.groupingOverlay && Number.isInteger(state?.mainTeeth) && state.mainTeeth > 0) {
+    if (overlayGrid) {
         const underlay = document.createElement('div');
         underlay.className = 'grouping-underlay-grid';
         const groupSize = typeof lane.stepSlices === 'function' ? lane.stepSlices() : 1;
@@ -2773,14 +2785,22 @@ function revealStepInView(btn) {
     _lastPageByScroller.set(scroller, page);
 }
 
-function markMultiVoiceCurrentButtons(lane, state, previous, next) {
+function markMultiVoiceCurrentButtons(lane, state, previous, next, ops = null) {
+    const position = (overlay, index, count) => {
+        if (ops) ops.positions.push([overlay, index, count]);
+        else positionPlayhead(overlay, index, count);
+    };
+    const reveal = (button) => {
+        if (ops) ops.reveals.push(button);
+        else revealStepInView(button);
+    };
     const currentIndexes = Array.isArray(next) ? next : lane.voices.map(() => next);
     const totalCycles = lane.totalCycles?.() ?? 1;
     const stepsPerCycle = lane.stepsPerCycle?.() ?? lane.count();
     const masterStep = state?.lastActive?.masterStep;
     // Overlay grouping lanes sweep the playhead across the underlying master
     // pulse boxes (one column per pulse) instead of one column per group box.
-    const overlayPulses = lane.groupingOverlay && Number.isInteger(state?.mainTeeth) && state.mainTeeth > 0
+    const overlayPulses = usesGroupingOverlayGrid(lane, state)
         ? state.mainTeeth
         : 0;
     const pulseIndex = overlayPulses > 0 && Number.isFinite(masterStep)
@@ -2806,11 +2826,11 @@ function markMultiVoiceCurrentButtons(lane, state, previous, next) {
                 if (isInView) {
                     addCurrentClass(voice.buttons[displayedCurr]);
                     voice._currentIndex = displayedCurr;
-                    if (pulseIndex != null) positionPlayhead(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
-                    else positionPlayhead(lane._playheads?.[voiceIndex], displayedCurr, stepsPerCycle);
-                    revealStepInView(voice.buttons[displayedCurr]);
+                    if (pulseIndex != null) position(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
+                    else position(lane._playheads?.[voiceIndex], displayedCurr, stepsPerCycle);
+                    reveal(voice.buttons[displayedCurr]);
                 } else {
-                    if (pulseIndex != null) positionPlayhead(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
+                    if (pulseIndex != null) position(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
                 }
             } else {
                 // Pinned: the highlight loops the pinned cycle continuously,
@@ -2823,9 +2843,9 @@ function markMultiVoiceCurrentButtons(lane, state, previous, next) {
                 const local = ((currentIndexes[voiceIndex] % stepsPerCycle) + stepsPerCycle) % stepsPerCycle;
                 addCurrentClass(voice.buttons[local]);
                 voice._currentIndex = local;
-                if (pulseIndex != null) positionPlayhead(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
-                else positionPlayhead(lane._playheads?.[voiceIndex], local, stepsPerCycle);
-                revealStepInView(voice.buttons[local]);
+                if (pulseIndex != null) position(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
+                else position(lane._playheads?.[voiceIndex], local, stepsPerCycle);
+                reveal(voice.buttons[local]);
             }
         });
 
@@ -2849,15 +2869,23 @@ function markMultiVoiceCurrentButtons(lane, state, previous, next) {
         lane.voices.forEach((voice, voiceIndex) => {
             removeCurrentClass(voice.buttons[previousIndexes[voiceIndex]]);
             addCurrentClass(voice.buttons[currentIndexes[voiceIndex]]);
-            if (pulseIndex != null) positionPlayhead(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
-            else positionPlayhead(lane._playheads?.[voiceIndex], currentIndexes[voiceIndex], stepsPerCycle);
-            revealStepInView(voice.buttons[currentIndexes[voiceIndex]]);
+            if (pulseIndex != null) position(lane._playheads?.[voiceIndex], pulseIndex, overlayPulses);
+            else position(lane._playheads?.[voiceIndex], currentIndexes[voiceIndex], stepsPerCycle);
+            reveal(voice.buttons[currentIndexes[voiceIndex]]);
         });
         if (lane._cue) lane._cue.hidden = true;
     }
 }
 
-function markSingleVoiceCurrentButtons(lane, previous, next, state, masterPulse) {
+function markSingleVoiceCurrentButtons(lane, previous, next, state, masterPulse, ops = null) {
+    const position = (overlay, index, count) => {
+        if (ops) ops.positions.push([overlay, index, count]);
+        else positionPlayhead(overlay, index, count);
+    };
+    const reveal = (button) => {
+        if (ops) ops.reveals.push(button);
+        else revealStepInView(button);
+    };
     if (lane.grouping) {
         // Tick the playhead along at the master-wheel pulse rate (one cell per
         // master step) rather than jumping onset-to-onset. The group onsets keep
@@ -2870,13 +2898,13 @@ function markSingleVoiceCurrentButtons(lane, previous, next, state, masterPulse)
         }
         addCurrentClass(lane.buttons[pulse]);
         lane._markedPulse = pulse;
-        positionPlayhead(lane._playhead, pulse, total);
-        revealStepInView(lane.buttons[pulse]);
+        position(lane._playhead, pulse, total);
+        reveal(lane.buttons[pulse]);
         return;
     }
     removeCurrentClass(lane.buttons[previous]);
     addCurrentClass(lane.buttons[next]);
-    positionPlayhead(lane._playhead, next, lane.count());
+    position(lane._playhead, next, lane.count());
 }
 
 /**
@@ -2891,12 +2919,22 @@ export function markCurrentButtons(state, lanes, active, previousActive = null) 
     ];
 
     const prev = previousActive || state.lastActive;
+    // Batch DOM class updates first, then lay out all playhead transforms and
+    // scroll reveals. Interleaving class writes with getBoundingClientRect()
+    // across many voice lanes forces one synchronous layout per lane per step.
+    const ops = { positions: [], reveals: [] };
 
     for (const [key, lane, index] of mappings) {
         if (lane.isMultiVoice) {
-            markMultiVoiceCurrentButtons(lane, state, prev[key], index);
+            markMultiVoiceCurrentButtons(lane, state, prev[key], index, ops);
         } else {
-            markSingleVoiceCurrentButtons(lane, prev[key], index, state, active.master);
+            markSingleVoiceCurrentButtons(lane, prev[key], index, state, active.master, ops);
         }
+    }
+    for (const [overlay, index, count] of ops.positions) {
+        positionPlayhead(overlay, index, count);
+    }
+    if (ops.reveals.length) {
+        for (const button of ops.reveals) revealStepInView(button);
     }
 }

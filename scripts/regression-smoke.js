@@ -329,11 +329,21 @@ async function run() {
 
         const groupingRow = '#groupingLanesContainer .grouping-lane-row:nth-child(2)';
         const assertGroupNumbers = async (count, phase) => {
+            const size = 12 / count;
+            if (size === 1) {
+                // Pulse-grid voices (groupSize 1) render a plain numbered grid.
+                const labels = await page.locator(`${groupingRow} .voice-row[data-voice-index="0"] .step-btn`)
+                    .evaluateAll(btns => btns.map(b => b.textContent.trim()));
+                assert(same(labels, Array.from({ length: 12 }, (_, i) => String(i + 1))) &&
+                    await page.locator(`${groupingRow} .step-btn.step-beat, ${groupingRow} .step-btn.step-bar`).count() === 0,
+                    'Pulse-grid voices should render a plain numbered step grid without beat/bar accents.',
+                    { count, phase, labels });
+                return;
+            }
             const actual = await page.locator(`${groupingRow} .voice-row[data-voice-index="0"] .grouping-underlay-cell`)
                 .evaluateAll(cells => cells.map((cell, pulse) => ({
                     pulse, label: cell.textContent, start: cell.classList.contains('is-start')
                 })));
-            const size = 12 / count;
             const expected = Array.from({ length: 12 }, (_, pulse) => ({
                 pulse,
                 label: pulse % size === phase ? String(Math.floor(pulse / size) + 1) : '',
@@ -1001,7 +1011,7 @@ async function run() {
                 return { groupSize, counts };
             });
             return {
-                master: rowsOf('#groupingLanesContainer .grouping-lane-row:nth-child(1) .grouping-overlay-grid'),
+                master: rowsOf('#groupingLanesContainer .grouping-lane-row:nth-child(1) .voice-steps'),
                 underlay: rowsOf('.grouping-underlay-grid'),
                 groupSubsteps,
             };

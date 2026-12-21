@@ -117,10 +117,13 @@ function makeLane(state, { groupCount, cycles = 1, linked = null, color = null, 
             : ` Each box is one pulse.`;
         return `${groups} • ${cycles}.${offset}`;
     };
-    // Group boxes are left unnumbered: the offset/start subdivision now carries
-    // the count (see the .is-start label in lane-ui.js), so a per-box number
-    // would be redundant and noisier.
-    lane.textForStep = () => '';
+    // Multi-pulse group boxes are left unnumbered (the underlay start label
+    // carries the count); pulse-grid voices (groupSize === 1) render a plain
+    // grid and put their pulse number directly in the button.
+    lane.textForStep = (i) => {
+        const size = state.mainTeeth / lane.groupCount;
+        return size === 1 ? String((i % lane.groupCount) + 1) : '';
+    };
     // Pulse segments drawn inside each group cell, with the offset marking the
     // grouping's start pulse.
     lane.stepSlices = () => groupSizeFor(state, lane.groupCount);
