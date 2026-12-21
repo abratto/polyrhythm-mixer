@@ -1,4 +1,18 @@
 # Changelog
+## v1.39.0 — 2026-12-21
+
+### Added
+- **Unified voice lanes.** Every voice in Rhythm Tracks is its own lane with independent Grouping, Phrase Length, Offset, pattern, instrument, and mix controls. Default voices are the linked pulse-grid voice (matching the LCM frame), linked Meter A and Meter B voices; **+ Voice** adds a voice that inherits the active voice's grouping and offset and starts at Phrase Length 1 cycle.
+- **Group-cell detail.** Open **÷ Group** on any voice to divide its group cells into 2–8 sub-slots, with **Clear cell** / **Clear all cells** and copy/paste of divisions, sub-hits, patterns, and onsets across cells and voices.
+- **v10 save/share payloads.** Every voice is stored as its own voice-lane entry with automatic migration from v0–v9. Legacy fixed Master voices become the linked pulse-grid voice lane, and legacy multi-voice lanes split into one voice per lane.
+
+### Changed
+- **Master lane retired.** Master pattern editing moves to voice lanes; the Master Beat click-track reference remains.
+- **Voice-lane rendering.** Pulse-grid voices render as plain numbered grids without duplicate overlay cells; playhead updates batch across lanes, and lighter paint styling keeps many-voice layouts smooth.
+
+### Fixed
+- **Playback jitter with many voices.** Reduced per-step DOM, layout, and paint work so frame timing matches the previous layout across Chromium, Firefox, and WebKit.
+
 ## v1.38.0 — 2026-12-19
 
 ### Added
