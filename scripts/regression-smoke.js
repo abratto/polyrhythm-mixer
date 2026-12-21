@@ -1473,7 +1473,7 @@ async function run() {
                         'Master voice controls should occupy at most two compact rows at tablet widths.',
                         { width, index, expandedLayout });
                 }
-                // Full-word Solo/Mute/Clear labels plus the ÷ Group entry push the grouping rail's single-row fit to 1600px.
+                // Full-word Solo/Mute/Clear labels plus the Divide entry push the grouping rail's single-row fit to 1600px.
                 if (expandedLayout.grouping && width >= 600 && width < 1600) {
                     assert(expandedLayout.rowCenters.length <= (width >= 950 ? 2 : width >= 721 ? 3 : 4) &&
                         !expandedLayout.clippedLabels &&

@@ -807,7 +807,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     if (voice.channel) mountSoloMute(voice.channel);
 
     // Per-voice cell-detail entry: master voices get ÷ Pulse; grouping-lane
-    // voices get ÷ Group. Lives in this voice's collapsible Pattern controls
+    // voices get Divide. Lives in this voice's collapsible Pattern controls
     // because editing is scoped to this voice.
     let pulseDetailBtn = null;
     if (supportsCellDetail(lane) && state) {
@@ -1282,7 +1282,7 @@ function laneCellDetailSpec(lane, state) {
         singular: 'Group',
         singularLower: 'group',
         plural: 'groups',
-        buttonText: '÷ Group',
+        buttonText: 'Divide',
         chooseLabel: 'Choose group cell'
     };
 }
@@ -1431,7 +1431,7 @@ function pulseClipboardReadout(clip) {
 /**
  * Cell Detail editor (master pulse grid or grouping lane group cells).
  *
- * Opened from a voice's `÷ Pulse` / `÷ Group` toggle. Pick one cell in the lane
+ * Opened from a voice's `÷ Pulse` / `Divide` toggle. Pick one cell in the lane
  * or the mini cycle strip, choose how many equal slots it splits into, then tap
  * sub-slots for the scoped voice. Slot 0 is the existing cell onset (master
  * pulse or group hit); slots 1..d-1 are extra hits inside the cell.
