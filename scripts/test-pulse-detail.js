@@ -8,7 +8,7 @@ import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, resizeVoicePulseDetail,
     subMaskAt, hasSubHit, toggleSubHit, applyVoicePulseDivision, clearVoiceCellDetail,
-    readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
+    setVoiceCellOnsetAcrossCycles, readPulseCell, writePulseCell, writePulseCellToAll, countPulseCellHits
 } from './pulse-detail.js';
 import { migratePayload } from './share.js';
 
@@ -103,6 +103,22 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
     clearVoiceCellDetail(voice, 3, 5);
     assert.deepEqual(voice.pulseDivisions, [4, 1, 1], 'cell index wraps by frame');
     assert.deepEqual(voice.subMask, [6, 0, 0]);
+}
+
+// Cell-detail onset edits repeat across every phrase cycle, keeping the
+// subdivided cell pattern aligned instead of corrupting earlier cycles.
+{
+    const voice = { selected: [true, false, true, false, false, true] }; // 3 cells × 2 cycles
+    setVoiceCellOnsetAcrossCycles(voice, 3, 1, true);
+    assert.deepEqual(voice.selected, [true, true, true, false, true, true]);
+    setVoiceCellOnsetAcrossCycles(voice, 3, 0, false);
+    assert.deepEqual(voice.selected, [false, true, true, false, true, true]);
+    setVoiceCellOnsetAcrossCycles(voice, 3, 5, false); // wraps cell 2
+    assert.deepEqual(voice.selected, [false, true, false, false, true, false]);
+
+    const threeCycles = { selected: [true, false, false, false, false, false, true, false, false] }; // 3 cells × 3 cycles
+    setVoiceCellOnsetAcrossCycles(threeCycles, 3, 1, true);
+    assert.deepEqual(threeCycles.selected, [true, true, false, false, true, false, true, true, false]);
 }
 
 // Cell copy/paste helpers clone division + sub-hits, clamped to the target.

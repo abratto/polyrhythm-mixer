@@ -17,7 +17,7 @@ import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProj
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, clearVoiceCellDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
-    subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, writePulseCellToAll,
+    setVoiceCellOnsetAcrossCycles, subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, writePulseCellToAll,
     countPulseCellHits
 } from './pulse-detail.js';
 
@@ -1421,6 +1421,8 @@ function buildPulseEditor(lane, state) {
     lane.voices.forEach((v) => ensureVoicePulseDetail(v, teeth));
     const pulse = _pulseDetailPulse;
     const division = voice ? voicePulseDivision(voice, pulse) : 1;
+    const phraseCycles = voice ? Math.max(1, Math.round(voice.selected.length / teeth)) : 1;
+    const cycleSuffix = phraseCycles > 1 ? ` (all ${phraseCycles} phrase cycles)` : '';
 
     const panel = document.createElement('div');
     panel.className = 'pulse-editor-panel';
@@ -1578,12 +1580,12 @@ function buildPulseEditor(lane, state) {
     pasteBtn.type = 'button';
     pasteBtn.className = 'pulse-cell-btn';
     pasteBtn.textContent = 'Paste';
-    pasteBtn.title = `Paste the copied cell pattern into ${spec.singular} ${pulse + 1} (Voice ${vi + 1})`;
+    pasteBtn.title = `Paste the copied cell pattern into ${spec.singular} ${pulse + 1}${cycleSuffix} (Voice ${vi + 1})`;
     const pasteAllBtn = document.createElement('button');
     pasteAllBtn.type = 'button';
     pasteAllBtn.className = 'pulse-cell-btn';
     pasteAllBtn.textContent = 'Paste all';
-    pasteAllBtn.title = `Paste the copied cell pattern into all ${teeth} ${spec.plural} of Voice ${vi + 1}`;
+    pasteAllBtn.title = `Paste the copied cell pattern into all ${teeth} ${spec.plural}${cycleSuffix} of Voice ${vi + 1}`;
     const clearCellBtn = document.createElement('button');
     clearCellBtn.type = 'button';
     clearCellBtn.className = 'pulse-clear-detail-btn';
@@ -1637,10 +1639,8 @@ function buildPulseEditor(lane, state) {
     pasteBtn.addEventListener('click', () => {
         const clip = _pulseCellClipboard;
         if (!clip) return;
-        const cycle = laneVisibleCycle(lane, state);
         writePulseCell(voice, teeth, pulse, clip);
-        const idx = cycle * teeth + pulse;
-        if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !!clip.onset;
+        setVoiceCellOnsetAcrossCycles(voice, teeth, pulse, clip.onset);
         buildMultiVoiceLane(lane, state);
     });
 
@@ -1648,10 +1648,8 @@ function buildPulseEditor(lane, state) {
         const clip = _pulseCellClipboard;
         if (!clip) return;
         writePulseCellToAll(voice, teeth, clip);
-        const cycle = laneVisibleCycle(lane, state);
         for (let i = 0; i < teeth; i++) {
-            const idx = cycle * teeth + i;
-            if (idx >= 0 && idx < voice.selected.length) voice.selected[idx] = !!clip.onset;
+            setVoiceCellOnsetAcrossCycles(voice, teeth, i, clip.onset);
         }
         buildMultiVoiceLane(lane, state);
     });
@@ -1675,8 +1673,8 @@ function buildPulseEditor(lane, state) {
         btn.dataset.slot = String(k);
         btn.textContent = k === 0 ? String(pulse + 1) : `+${formatSubOffset(k, division)}`;
         btn.title = k === 0
-            ? `${spec.singular} ${pulse + 1} onset (Voice ${vi + 1})`
-            : `Sub-hit at +${formatSubOffset(k, division)} of ${spec.singularLower} ${pulse + 1} (Voice ${vi + 1})`;
+            ? `${spec.singular} ${pulse + 1} onset${cycleSuffix} (Voice ${vi + 1})`
+            : `Sub-hit at +${formatSubOffset(k, division)} of ${spec.singularLower} ${pulse + 1}${cycleSuffix} (Voice ${vi + 1})`;
         btn.setAttribute('aria-pressed', String(on));
         btn.setAttribute('aria-label', btn.title);
         btn.addEventListener('click', () => {
@@ -1685,8 +1683,8 @@ function buildPulseEditor(lane, state) {
                 const liveCycle = laneVisibleCycle(lane, state);
                 const idx = liveCycle * teeth + pulse;
                 if (idx < 0 || idx >= voice.selected.length) return;
-                voice.selected[idx] = !voice.selected[idx];
-                on = voice.selected[idx];
+                on = !voice.selected[idx];
+                setVoiceCellOnsetAcrossCycles(voice, teeth, pulse, on);
             } else {
                 ensureVoicePulseDetail(voice, teeth);
                 voice.subMask[pulse] = clampSubMask(
@@ -1701,7 +1699,10 @@ function buildPulseEditor(lane, state) {
             // directly — no full lane rebuild is needed for a single slot tap.
             const stepBtn = voice.buttons?.[pulse];
             if (stepBtn) {
-                if (k === 0) stepBtn.classList.toggle('active', on);
+                if (k === 0) {
+                    stepBtn.classList.toggle('active', on);
+                    stepBtn.setAttribute('aria-pressed', String(on));
+                }
                 const ticks = stepBtn.querySelectorAll('.pulse-subtick');
                 if (ticks[k]) ticks[k].classList.toggle('is-hit', on);
             }

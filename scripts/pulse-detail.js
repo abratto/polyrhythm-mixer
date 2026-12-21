@@ -17,7 +17,9 @@
  * one group cell for grouping lanes.
  *
  * Subdivisions repeat each cycle (they are properties of the voice's cell
- * grid, not of a phrase cycle).
+ * grid, not of a phrase cycle). Cell-detail onset edits and pastes therefore
+ * apply a cell's onset across every phrase cycle so its repeated pattern stays
+ * aligned.
  */
 
 export const MAX_PULSE_DIVISION = 8;
@@ -154,6 +156,23 @@ export function writePulseCellToAll(voice, mainTeeth, cell) {
     const mask = clampSubMask(cell.subMask, division);
     voice.pulseDivisions.fill(division);
     voice.subMask.fill(mask);
+}
+
+/** Sets one cell's onset for every phrase cycle of a voice. Cell detail
+ * repeats each cycle, so editing a cell's onset from the cell-detail editor
+ * (or pasting a captured cell) keeps the full cell pattern aligned across
+ * cycles instead of leaving earlier cycles with orphaned sub-hits. */
+export function setVoiceCellOnsetAcrossCycles(voice, cellCount, cellIndex, on) {
+    if (!voice || !Array.isArray(voice.selected)) return voice;
+    const count = Math.max(0, Math.floor(cellCount || 0));
+    if (!count || !voice.selected.length) return voice;
+    const cell = ((cellIndex % count) + count) % count;
+    const value = !!on;
+    for (let base = 0; base < voice.selected.length; base += count) {
+        const index = base + cell;
+        if (index < voice.selected.length) voice.selected[index] = value;
+    }
+    return voice;
 }
 
 /** Number of active slots in a captured cell (onset + extra sub-hits). */

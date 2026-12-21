@@ -379,6 +379,37 @@ async function run() {
         await setSelect(`${groupingRow} .grouping-cycles-select`, 1);
         await page.reload({ waitUntil: 'networkidle' });
         await waitForApp();
+
+        // Cell-detail onsets edited while pinned to a later phrase cycle must
+        // carry across every cycle, keeping subdivided cells aligned instead of
+        // leaving an earlier cycle with orphaned sub-hits.
+        const cellDetailPhraseRow = '#groupingLanesContainer .grouping-lane-row:nth-child(1)';
+        await page.locator(`${cellDetailPhraseRow} .voice-row:first-child .rail-toggle-btn`).click();
+        await setSelect(`${cellDetailPhraseRow} .grouping-cycles-select`, 2);
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-detail-toggle-btn`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn[data-pulse="1"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="1"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="0"]`).click();
+        const cellOneOnsetsAndTicks = async () => page.locator(`${cellDetailPhraseRow} .voice-row:first-child .step-btn`).nth(1)
+            .evaluate(btn => ({
+                active: btn.classList.contains('active'),
+                pressed: btn.getAttribute('aria-pressed'),
+                ticks: Array.from(btn.querySelectorAll('.pulse-subtick')).map(tick => tick.classList.contains('is-hit'))
+            }));
+        const cycleTwoCell = await cellOneOnsetsAndTicks();
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Previous cycle"]`).click();
+        const cycleOneCell = await cellOneOnsetsAndTicks();
+        assert(same(cycleTwoCell, { active: true, pressed: 'true', ticks: [true, true] }) &&
+            same(cycleOneCell, { active: true, pressed: 'true', ticks: [true, true] }),
+            'A cell onset set while pinned to a later phrase cycle should carry across every phrase cycle with its sub-hits.',
+            { cycleTwoCell, cycleOneCell });
+        await page.locator('#resetBtn').click();
+        await waitForApp();
+        assert(await page.locator(`${cellDetailPhraseRow} .grouping-cycles-select`).inputValue() === '1',
+            'Resetting after cell-detail phrase checks should restore a one-cycle voice.', await page.locator(`${cellDetailPhraseRow} .grouping-cycles-select`).inputValue());
+
         assert(await page.locator('#masterBeatControls').isVisible() && await page.locator('.master-beat-grid .mb-quarter').count() === 4,
             'The Master Beat reference strip should remain visible with four 4/4 quarter beats.');
 
