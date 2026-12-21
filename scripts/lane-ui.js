@@ -261,7 +261,9 @@ export function createLanes(ui, state) {
             isBeat: i => isOnQuarter(i % state.mainTeeth, state.mainTeeth),
             isBar: i => (i % state.mainTeeth) === 0,
             beatPeriod: () => quarterBeatPeriod(state.mainTeeth),
-            voices: [createVoice()],
+            // Master lane voice rows are retired in favor of voice lanes; keep
+            // the empty container as the Master Beat reference host.
+            voices: [],
             isMultiVoice: true,
             allowVoiceNudge: true,
             allowGroupNudge: true,
@@ -2212,7 +2214,6 @@ export function wirePulseRailCollapses({ defaultCollapsed = true } = {}) {
             attachStaticMobileEditor(rail, toggle, 'Master Beat', [...rail.querySelectorAll(':scope > .mix-group')]);
         }
     });
-    wireMasterPatternMobileEditor();
 }
 
 /** Re-collapses every pulse-section rail (used by mixer reset, matching the default load state). */

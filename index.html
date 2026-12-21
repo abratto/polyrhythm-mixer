@@ -29,11 +29,11 @@
                     </section>
                     <section class="help-topic">
                         <h3>Make your own patterns</h3>
-                        <p>Click a step to toggle a hit. The two grouping lanes start with Meter A's and Meter B's pulse patterns already tapped in. Click <strong>+ Voice</strong> below Rhythm Tracks to add another grouping lane with its own pattern. In the Master lane, <strong>+ Voice</strong> adds another voice to that lane. <strong>Nudge</strong> shifts one voice; <strong>Nudge Group</strong> shifts all voices in a lane.</p>
+                        <p>Click a step to toggle a hit. The default voices are the pulse-grid voice (one box per pulse) and the Meter A and Meter B grouping voices, already tapped. Click <strong>+ Voice</strong> below the voice list to add a voice; it inherits the active voice's grouping, phrase length, and offset, which you can then change independently. <strong>Nudge</strong> shifts that voice's pattern.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Explore groupings</h3>
-                        <p>A grouping lane divides the cycle into equal parts. Choose the number of parts with <strong>Grouping</strong>; <strong>Offset</strong> moves the highlighted start pulse within each group. A step shows the smaller pulses inside that part.</p>
+                        <p>Each voice divides the cycle into equal groups. Choose the number of groups with <strong>Grouping</strong>; <strong>Offset</strong> moves the highlighted start pulse within each group. A step shows the smaller pulses inside that part. Use <strong>÷ Group</strong> in the voice's expanded controls to divide any group cell into sub-slots and place extra sub-hits inside it.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Project a rhythm</h3>
@@ -41,11 +41,11 @@
                     </section>
                     <section class="help-topic">
                         <h3>Create longer phrases</h3>
-                        <p>Set a grouping lane's or the Master's <strong>Phrase Length</strong> to repeat its pattern over multiple cycles. Use the cycle controls to browse the phrase: <strong>AUTO</strong> follows playback, while <strong>PIN</strong> keeps the view on the selected cycle.</p>
+                        <p>Set any voice's <strong>Phrase Length</strong> to repeat its pattern over multiple cycles. Use the cycle controls to browse the phrase: <strong>AUTO</strong> follows playback, while <strong>PIN</strong> keeps the view on the selected cycle.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Shape the mix</h3>
-                        <p>Each voice keeps its instrument dropdown and red <strong>X</strong> (delete) beside its pattern, or just above it on phones. Expand the <strong>▸</strong> rail for <strong>Solo</strong>, <strong>Mute</strong>, <strong>Clear</strong> (clear pattern), volume, and deeper editing controls. These controls fill the available width and wrap onto more rows only when needed. The red <strong>X</strong> removes a grouping track or any Master voice, including the last one. Use <strong>+ Voice</strong> to add one back. <strong>V1</strong> means Voice 1. Pattern edits and a grouping track's timing settings are available together when its controls are open. The <strong>Beat</strong> row is the Master Beat click track: its instrument stays visible; expand its rail for solo, mute, and volume. It has no Clear or Delete. The <strong>Rhythm Tracks</strong> heading holds the Master phrase length, shared pattern edits, group nudge, and cycle navigation beside the Meter A and Meter B dropdowns. Open <strong>Controls</strong> for global settings: <strong>Tempo</strong> changes the speed; <strong>Master</strong> changes the overall level.</p>
+                        <p>Each voice keeps its instrument dropdown and red <strong>X</strong> (delete) beside its pattern, or just above it on phones. Expand the <strong>▸</strong> rail for <strong>Solo</strong>, <strong>Mute</strong>, <strong>Clear</strong> (clear pattern), volume, and deeper editing controls. These controls fill the available width and wrap onto more rows only when needed. The red <strong>X</strong> removes that voice; use <strong>+ Voice</strong> below the list to add one back. <strong>V1</strong> means Voice 1. Pattern edits and a voice's timing settings are available together when its controls are open. The <strong>Beat</strong> row is the Master Beat click track: its instrument stays visible; expand its rail for solo, mute, and volume. It has no Clear or Delete. Open <strong>Controls</strong> for global settings: <strong>Tempo</strong> changes the speed; <strong>Master</strong> changes the overall level.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Save, share, and explore</h3>
@@ -169,7 +169,7 @@
             <p><strong>Align.</strong> Three lanes share one measure laid out left to right: the 4/4 beat on top, then Meter A and Meter B. Vertical connectors mark every tick where two meters fire together, and the counter below states how many pulses remain until the <strong>next alignment</strong> — the moment an ensemble player counts down to.</p>
             <p><strong>Voice.</strong> The polyrhythm spoken aloud, after the Anlo Ewe hand-rhythm tradition (C. K. Ladzekpo). The measure becomes a spoken line: <strong>Kpla</strong> on every coincidence — both meters striking together, both hands; <strong>Ka</strong> on each lone Meter A pulse — the strong hand; <strong>Tu</strong> on each lone Meter B pulse — the weak hand. The K in Kpla is nearly silent to western ears, so it sounds like <strong>"Pla"</strong>. The big word is the syllable to say right now; the line below shows the full spoken sequence for the cycle. Say the words in time and your hands tap out the polyrhythm.</p>
             <p><strong>Shapes.</strong> Each meter's pulses joined into a closed polygon on its ring — a hexagon for 6, a square for 4, star shapes for odd meters. Stacked in one dial, the polygons show the structural geometry of the ratio at a glance.</p>
-            <p><strong>Master Cycle Timeline.</strong> The same single measure, laid out left to right: dots = Master voice hits, ◆ = Meter A/B pulse positions (from the current meter pair), ▲/▼ = grouping-lane hits, white line = playhead.</p>
+            <p><strong>Master Cycle Timeline.</strong> The same single measure, laid out left to right: ◆ = Meter A/B pulse positions (from the current meter pair), with the white playhead line; the full voice hits and cell-detail sub-hits appear in the Full Pattern Timeline below.</p>
             <p><strong>Full Pattern Timeline.</strong> Every cycle of the whole pattern chained end to end, so you can see the complete repeating loop and how the meters realign across cycles — especially useful with longer phrase lengths.</p>
         </div>
         <div id="canvasContainer">
@@ -238,7 +238,7 @@
                         </span>
                     </span>
                 </span>
-                <div id="masterPatternControls" class="master-pattern-controls" role="group" aria-label="Master pattern controls">
+                <div id="masterPatternControls" class="master-pattern-controls" role="group" aria-label="Master pattern controls" hidden>
                     <div class="lane-toolbar">
                         <div class="lane-actions">
                             <div class="control-group lane-meter-select meter-master-select">
@@ -279,12 +279,12 @@
                         </div>
                     </div>
                 </div>
-                <div id="masterGrid" class="sequencer-container"></div>
+                <div id="masterGrid" class="sequencer-container" hidden></div>
             </div>
 
             <div class="grouping-lanes-heading">
-                <span class="grouping-lanes-title">Groupings</span>
-                <span class="grouping-lanes-sub">Equal divisions of the master cycle — the Meter A and Meter B lanes start tapped with the polyrhythm pulse</span>
+                <span class="grouping-lanes-title">Voices</span>
+                <span class="grouping-lanes-sub">Each voice divides the shared cycle into equal groups — instrument, pattern, cell detail, and phrase length stay per voice</span>
             </div>
 
             <div id="groupingLanesContainer" class="grouping-lanes"></div>

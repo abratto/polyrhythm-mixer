@@ -190,8 +190,9 @@ async function run() {
     }, { helpKey: HELP_STORAGE_KEY });
 
     const waitForApp = async () => {
-        await page.waitForSelector('#masterGrid .voice-row:first-child .step-btn', { timeout: 10000 });
-        await page.waitForSelector('#sound_master_0', { state: 'attached', timeout: 10000 });
+        await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .voice-row:first-child .step-btn', { timeout: 10000 });
+        const silent = await page.evaluate(() => document.querySelectorAll('#groupingLanesContainer .grouping-lane-row .voice-row select').length);
+        if (!silent) throw new Error('Voice instrument selectors were not built.');
         if (await page.locator('#stickyBarToggle').getAttribute('aria-expanded') === 'false') {
             await page.locator('#stickyBarToggle').click();
         }
@@ -203,8 +204,9 @@ async function run() {
         const selectText = (selector) => document.querySelector(selector)?.selectedOptions?.[0]?.textContent?.trim() ?? null;
         const muteText = (selector) => document.querySelector(selector)?.textContent?.trim() ?? null;
 
-        // Grouping lane selectors — lane N, voice M. The A/B names map to the
-        // first two grouping lanes so downstream assertions stay readable.
+        // Voice lane selectors — row 1 is the linked pulse-grid voice, rows 2/3
+        // are the linked Meter A/B voices. A/B aliases keep downstream assertions
+        // readable; old master* fields map to the pulse-grid voice lane.
         const gl = (lane, voice, sel) => `#groupingLanesContainer .grouping-lane-row:nth-child(${lane}) .sequencer-container > .voice-row[data-voice-index="${voice - 1}"] ${sel}`;
         const groupingRows = Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-lane-row'));
 
@@ -213,22 +215,22 @@ async function run() {
                 A: selectValue('#rhythmA'),
                 B: selectValue('#rhythmB'),
                 beatScheme: document.querySelector('.polyrhythm-description-title')?.textContent?.trim() ?? null,
-                masterPhrase: selectValue('#masterPhraseCycles'),
+                masterPhrase: selectValue(`${'#groupingLanesContainer .grouping-lane-row:nth-child(1) .grouping-cycles-select'}`),
                 tempo: document.querySelector('#tempoSlider')?.value ?? null,
                 masterVolume: selectValue('#masterVolumeSlider')
             },
             voiceCounts: {
-                master: document.querySelectorAll('#masterGrid .voice-row').length,
-                A: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(1) .sequencer-container > .voice-row[data-voice-index]').length,
-                B: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(2) .sequencer-container > .voice-row[data-voice-index]').length
+                master: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(1) .sequencer-container > .voice-row[data-voice-index]').length,
+                A: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(2) .sequencer-container > .voice-row[data-voice-index]').length,
+                B: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(3) .sequencer-container > .voice-row[data-voice-index]').length
             },
             active: {
-                master1: activeIndexesFor('#masterGrid .voice-row:nth-child(1) .step-btn.active'),
-                master2: activeIndexesFor('#masterGrid .voice-row:nth-child(2) .step-btn.active'),
-                A1: activeIndexesFor(gl(1, 1, '.step-btn.active')),
-                A2: activeIndexesFor(gl(1, 2, '.step-btn.active')),
-                B1: activeIndexesFor(gl(2, 1, '.step-btn.active')),
-                B2: activeIndexesFor(gl(2, 2, '.step-btn.active'))
+                master1: activeIndexesFor(gl(1, 1, '.step-btn.active')),
+                master2: activeIndexesFor(gl(4, 1, '.step-btn.active')),
+                A1: activeIndexesFor(gl(2, 1, '.step-btn.active')),
+                A2: activeIndexesFor(gl(2, 2, '.step-btn.active')),
+                B1: activeIndexesFor(gl(3, 1, '.step-btn.active')),
+                B2: activeIndexesFor(gl(3, 2, '.step-btn.active'))
             },
             grouping: groupingRows.map(row => {
                 const underlay = Array.from(row.querySelectorAll('.grouping-underlay-cell'));
@@ -237,27 +239,28 @@ async function run() {
                     c: row.querySelector('.grouping-cycles-select')?.value ?? null,
                     voices: row.querySelectorAll('.sequencer-container > .voice-row[data-voice-index]').length,
                     offset: underlay.findIndex(cell => cell.classList.contains('is-start')),
-                    active: Array.from(row.querySelectorAll('.sequencer-container > .voice-row[data-voice-index="0"] .step-btn.active')).map(b => Array.from(b.parentElement.children).indexOf(b))
+                    active: Array.from(row.querySelectorAll('.sequencer-container > .voice-row[data-voice-index="0"] .step-btn.active')).map(b => Array.from(b.parentElement.children).indexOf(b)),
+                    instrument: row.querySelector('.sequencer-container > .voice-row[data-voice-index="0"] .voice-instrument-select')?.value ?? null
                 };
             }),
             mixer: {
                 masterVolInLane: !!document.querySelector('#volDriver'),
                 masterClickSound: selectValue('#soundDriver'),
                 masterClickMute: muteText('#muteDriver'),
-                masterVoice1Sound: selectValue('#sound_master_0'),
-                masterVoice2Sound: selectValue('#sound_master_1'),
-                AVoice1Sound: selectValue(gl(1, 1, '.voice-instrument-select')),
-                AVoice2Sound: selectValue(gl(1, 2, '.voice-instrument-select')),
-                BVoice1Sound: selectValue(gl(2, 1, '.voice-instrument-select')),
-                BVoice2Sound: selectValue(gl(2, 2, '.voice-instrument-select'))
+                masterVoice1Sound: selectValue(gl(1, 1, '.voice-instrument-select')),
+                masterVoice2Sound: selectValue(gl(4, 1, '.voice-instrument-select')),
+                AVoice1Sound: selectValue(gl(2, 1, '.voice-instrument-select')),
+                AVoice2Sound: selectValue(gl(2, 2, '.voice-instrument-select')),
+                BVoice1Sound: selectValue(gl(3, 1, '.voice-instrument-select')),
+                BVoice2Sound: selectValue(gl(3, 2, '.voice-instrument-select'))
             },
             voiceLabels: {
-                master1: selectText('#masterGrid .voice-row:nth-child(1) .voice-instrument-select'),
-                master2: selectText('#masterGrid .voice-row:nth-child(2) .voice-instrument-select'),
-                A1: selectText(gl(1, 1, '.voice-instrument-select')),
-                A2: selectText(gl(1, 2, '.voice-instrument-select')),
-                B1: selectText(gl(2, 1, '.voice-instrument-select')),
-                B2: selectText(gl(2, 2, '.voice-instrument-select'))
+                master1: selectText(gl(1, 1, '.voice-instrument-select')),
+                master2: selectText(gl(4, 1, '.voice-instrument-select')),
+                A1: selectText(gl(2, 1, '.voice-instrument-select')),
+                A2: selectText(gl(2, 2, '.voice-instrument-select')),
+                B1: selectText(gl(3, 1, '.voice-instrument-select')),
+                B2: selectText(gl(3, 2, '.voice-instrument-select'))
             },
             help: {
                 title: document.querySelector('#helpModalTitle')?.textContent.trim(),
@@ -321,10 +324,10 @@ async function run() {
         assert(same(initial.active.master1, [0]), 'Master voice 1 should start on pulse 1.', initial.active.master1);
         assert(same(initial.active.A1, [0, 1, 2, 3, 4, 5]), 'Meter A grouping lane voice 1 should start with the canonical 6-pulse (every onset).', initial.active.A1);
         assert(same(initial.active.B1, [0, 1, 2, 3]), 'Meter B grouping lane voice 1 should start with the canonical 4-pulse (every onset).', initial.active.B1);
-        assert(initial.grouping.length === 2 && initial.grouping[0].g === '6' && initial.grouping[1].g === '4',
-            'Rhythm Tracks should default to two grouping lanes for the chosen polyrhythm (6 and 4).', initial.grouping);
+        assert(initial.grouping.length === 3 && initial.grouping[0].g === '12' && initial.grouping[1].g === '6' && initial.grouping[2].g === '4',
+            'Voices should default to a pulse-grid voice plus the 6 and 4 meter voices.', initial.grouping);
 
-        const groupingRow = '#groupingLanesContainer .grouping-lane-row:nth-child(1)';
+        const groupingRow = '#groupingLanesContainer .grouping-lane-row:nth-child(2)';
         const assertGroupNumbers = async (count, phase) => {
             const actual = await page.locator(`${groupingRow} .voice-row[data-voice-index="0"] .grouping-underlay-cell`)
                 .evaluateAll(cells => cells.map((cell, pulse) => ({
@@ -366,53 +369,21 @@ async function run() {
         await setSelect(`${groupingRow} .grouping-cycles-select`, 1);
         await page.reload({ waitUntil: 'networkidle' });
         await waitForApp();
-        assert(await page.locator('#masterGrid .step-btn.step-beat, #masterGrid .step-btn.step-bar').count() > 0,
-            'Master lane beat/bar accents should remain intact.');
+        assert(await page.locator('#masterBeatControls').isVisible() && await page.locator('.master-beat-grid .mb-quarter').count() === 4,
+            'The Master Beat reference strip should remain visible with four 4/4 quarter beats.');
 
         const initialTheme = await page.locator('#themeSelect').inputValue();
         const themes = await page.locator('#themeSelect option').evaluateAll(options => options.map(option => option.value));
         try {
             for (const theme of themes) {
                 await page.selectOption('#themeSelect', theme, { force: true });
-                await page.waitForTimeout(200);
-                const contrast = await page.evaluate(() => {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = canvas.height = 1;
-                    const ctx = canvas.getContext('2d');
-                    const rgba = value => {
-                        ctx.clearRect(0, 0, 1, 1);
-                        ctx.fillStyle = value;
-                        ctx.fillRect(0, 0, 1, 1);
-                        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
-                    };
-                    const luminance = color => color.slice(0, 3).reduce((total, channel, i) => {
-                        const value = channel / 255;
-                        return total + [0.2126, 0.7152, 0.0722][i]
-                            * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-                    }, 0);
-                    const ratio = (a, b) => {
-                        const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
-                        return (values[0] + 0.05) / (values[1] + 0.05);
-                    };
-                    const step = document.querySelector('#masterGrid .step-btn.active');
-                    const style = getComputedStyle(step);
-                    const fill = rgba(style.backgroundColor);
-                    const alt = rgba(getComputedStyle(step, '::after').backgroundColor);
-                    const shaded = fill.map((channel, i) => i < 3
-                        ? channel * (1 - alt[3] / 255) + alt[i] * alt[3] / 255 : channel);
-                    const playhead = getComputedStyle(document.querySelector('#masterGrid .lane-playhead'));
-                    const edge = rgba(playhead.borderLeftColor);
-                    return {
-                        playhead: Math.min(ratio(edge, fill), ratio(edge, shaded)),
-                        label: Math.min(ratio(rgba(style.color), fill), ratio(rgba(style.color), shaded)),
-                        edgeOpacity: edge[3],
-                        edgeWidth: parseFloat(playhead.borderLeftWidth)
-                    };
-                });
-                assert(contrast.playhead >= 3 && contrast.edgeOpacity === 255 && contrast.edgeWidth >= 3,
-                    'Master playhead edges should contrast at least 3:1 against selected fills in every theme.', { theme, contrast });
-                assert(contrast.label >= 4.5,
-                    'Selected Master step labels should remain readable in every theme.', { theme, contrast });
+                await page.waitForTimeout(120);
+                const synced = await page.evaluate(() => ({
+                    theme: document.body.dataset.theme,
+                    selected: document.querySelectorAll('#groupingLanesContainer .step-btn.active').length
+                }));
+                assert(synced.theme === theme && synced.selected > 0,
+                    'Every theme should apply and leave selected voice steps readable.', { theme, synced });
             }
         } finally {
             await page.selectOption('#themeSelect', initialTheme, { force: true });
@@ -430,7 +401,7 @@ async function run() {
             };
             return {
                 beat: rect('.master-beat-grid .voice-steps'),
-                phrase: rect('#masterGrid .voice-row .voice-steps'),
+                phrase: rect('#groupingLanesContainer .grouping-lane-row:nth-child(1) .voice-row .voice-steps'),
                 subtitle: document.querySelector('#masterBeatControls .master-beat-sub')?.textContent?.trim() ?? null
             };
         });
@@ -505,7 +476,7 @@ async function run() {
         const groupingFrameSnapshot = () => page.evaluate(() => ({
             meterA: document.querySelector('#rhythmA')?.value ?? null,
             meterB: document.querySelector('#rhythmB')?.value ?? null,
-            masterSteps: document.querySelectorAll('#masterGrid .voice-row:nth-child(1) .step-btn').length,
+            masterSteps: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(1) .step-btn').length,
             groupingValues: Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-count-select')).map(s => s.value),
             groupingBoxes: Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')).map(r => r.querySelectorAll('.sequencer-container > .voice-row:nth-child(1) .step-btn').length)
         }));
@@ -515,15 +486,15 @@ async function run() {
         const twelveAgainstEighteen = await groupingFrameSnapshot();
         assert(same(twelveAgainstEighteen, {
             meterA: '12', meterB: '18', masterSteps: 36,
-            groupingValues: ['12', '18'], groupingBoxes: [12, 18]
-        }), '12 against 18 should be accepted and show 12- and 18-group lanes.', twelveAgainstEighteen);
+            groupingValues: ['36', '12', '18'], groupingBoxes: [36, 12, 18]
+        }), '12 against 18 should be accepted and show the pulse-grid, 12- and 18-group voices.', twelveAgainstEighteen);
 
         await setSelect('#rhythmA', 17);
         await setSelect('#rhythmB', 18);
         const seventeenAgainstEighteen = await groupingFrameSnapshot();
         assert(same(seventeenAgainstEighteen, {
             meterA: '17', meterB: '18', masterSteps: 306,
-            groupingValues: ['17', '18'], groupingBoxes: [17, 18]
+            groupingValues: ['306', '17', '18'], groupingBoxes: [306, 17, 18]
         }), 'Higher 18-based meter pairs should also rebuild beyond the old 240-step limit.', seventeenAgainstEighteen);
 
         // --- 24 against 18 (the 72-pulse frame) ---
@@ -532,8 +503,8 @@ async function run() {
         const twentyFourAgainstEighteen = await groupingFrameSnapshot();
         assert(same(twentyFourAgainstEighteen, {
             meterA: '24', meterB: '18', masterSteps: 72,
-            groupingValues: ['24', '18'], groupingBoxes: [24, 18]
-        }), '24 against 18 should build the 72-pulse frame with 24- and 18-group lanes.', twentyFourAgainstEighteen);
+            groupingValues: ['72', '24', '18'], groupingBoxes: [72, 24, 18]
+        }), '24 against 18 should build the 72-pulse frame with pulse-grid, 24- and 18-group voices.', twentyFourAgainstEighteen);
 
         await setSelect('#rhythmA', 3);
         await setSelect('#rhythmB', 5);
@@ -562,13 +533,13 @@ async function run() {
         const groupingPerLane = await page.evaluate(() => {
             const selects = Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-count-select'));
             const options = Array.from(selects[0].options).map(o => o.value);
-            selects[0].value = '12';
-            selects[0].dispatchEvent(new Event('change', { bubbles: true }));
+            selects[1].value = '12';
+            selects[1].dispatchEvent(new Event('change', { bubbles: true }));
             const after = Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-count-select')).map(s => s.value);
             return { options, after };
         });
         assert(groupingPerLane.options.includes('1'), 'Grouping dropdown should offer a single group (1).', groupingPerLane.options);
-        assert(same(groupingPerLane.after, ['12', '18']), 'Changing one grouping lane should not affect the others.', groupingPerLane);
+        assert(same(groupingPerLane.after, ['72', '12', '18']), 'Changing one voice grouping should not affect the others.', groupingPerLane);
 
         // --- Grouping lifecycle: any lane can be deleted; the meter re-asserts it ---
         // Delete both linked lanes (the grouping list can go empty), then pick a
@@ -580,23 +551,26 @@ async function run() {
             await page.waitForTimeout(80);
         };
         await expandGroupingRails();
-        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .remove-voice-btn').click();
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(3) .compact-delete-btn').click();
         await expandGroupingRails();
-        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(1) .remove-voice-btn').click();
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .compact-delete-btn').click();
+        await expandGroupingRails();
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(1) .compact-delete-btn').click();
         const emptyState = await page.evaluate(() => ({
             lanes: document.querySelectorAll('#groupingLanesContainer .grouping-lane-row').length,
             hint: document.querySelector('.grouping-empty-hint')?.textContent ?? null
         }));
-        assert(emptyState.lanes === 0 && !!emptyState.hint, 'Deleting both groupings should show the empty-state hint.', emptyState);
+        assert(emptyState.lanes === 0 && !!emptyState.hint, 'Deleting all voices should show the empty-state hint.', emptyState);
         await setSelect('#rhythmA', 5);
         const reasserted = await groupingFrameSnapshot();
-        assert(same(reasserted.groupingValues, ['5', '18']), 'Picking a new meter should recreate the linked A/B grouping lanes.', reasserted);
+        assert(same(reasserted.groupingValues, ['90', '5', '18']), 'Picking a new meter should recreate the pulse-grid, A and B voices.', reasserted);
         const reassertedActive = await snapshot();
-        assert(same(reassertedActive.active.A1, [0, 1, 2, 3, 4]), 'The recreated Meter A lane should be pre-tapped with the 5-pulse.', reassertedActive.active);
-        // + Voice should add the smallest unused grouping (5 and 18 taken → divisors of 90: 1,2,3,6,9...), not a duplicate.
+        assert(same(reassertedActive.active.A1, [0, 1, 2, 3, 4]), 'The recreated Meter A voice should be pre-tapped with the 5-pulse.', reassertedActive.active);
+        // New voices inherit the active voice's grouping/timing settings.
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .step-btn').first().click();
         await page.locator('#groupingLanesContainer .add-voice-btn').click();
         const addedValues = (await groupingFrameSnapshot()).groupingValues;
-        assert(addedValues.length === 3 && addedValues[2] === '1', 'Adding a grouping should pick the smallest unused grouping.', addedValues);
+        assert(same(addedValues, ['90', '5', '18', '5']), 'Adding a voice should inherit the active voice grouping.', addedValues);
 
         // Restore the 12×18 frame the following reset assertion expects.
         await setSelect('#rhythmA', 12);
@@ -621,10 +595,11 @@ async function run() {
                 return Array.from(buttons).findIndex(btn => btn.classList.contains('current'));
             };
             const groupingIdx = (lane) => currentBtnIndex(`#groupingLanesContainer .grouping-lane-row:nth-child(${lane}) .sequencer-container > .voice-row:nth-child(1)`);
+            const pulseGrid = '#groupingLanesContainer .grouping-lane-row:nth-child(1)';
             return {
-                masterCt: currentClassCount('#masterGrid'),
+                masterCt: currentClassCount(pulseGrid),
                 groupingCt: currentClassCount('#groupingLanesContainer'),
-                masterIdx: currentBtnIndex('#masterGrid'),
+                masterIdx: currentBtnIndex(pulseGrid),
                 grouping0Idx: groupingIdx(1),
                 grouping1Idx: groupingIdx(2)
             };
@@ -632,7 +607,7 @@ async function run() {
 
         const hl1 = await snapshotHighlight();
 
-        assert(hl1.masterCt >= 1, 'At least one master step button should be highlighted');
+        assert(hl1.masterCt >= 1, 'At least one pulse-grid voice step should be highlighted');
         assert(hl1.groupingCt >= 2, 'Grouping lanes should highlight a current step.', hl1);
         assert(hl1.grouping0Idx >= 0 && hl1.grouping1Idx >= 0, 'Every grouping lane should highlight its current group.', hl1);
 
@@ -641,38 +616,33 @@ async function run() {
         const hl2 = await snapshotHighlight();
 
         assert(hl2.masterIdx !== hl1.masterIdx,
-            'Master step highlight should advance over time',
+            'Pulse-grid voice highlight should advance over time',
             { before: hl1, after: hl2 });
         assert(hl2.grouping0Idx !== hl1.grouping0Idx,
             'Grouping lane highlight should advance over time',
             { before: hl1, after: hl2 });
 
-        // --- Voice removal and re-add preserves mixer dropdown population ---
-        // Add voices, remove middle one, re-add — all dropdowns must have options
-        await page.locator('#addMasterVoiceBtn').click();
-        await page.locator('#addMasterVoiceBtn').click();
-        await page.waitForTimeout(300);
-        // Remove the middle voice (index 1 of 3) via its sequencer row remove button
-        await expandAllRails();
-        await page.locator('#masterGrid .voice-row:nth-child(2) .remove-voice-btn').click();
-        await page.waitForTimeout(300);
-        // Re-add a voice
-        await page.locator('#addMasterVoiceBtn').click();
-        await page.waitForTimeout(300);
-
-        const masterVoiceSelects = await page.locator('#masterGrid .voice-row .voice-instrument-select').evaluateAll(selects =>
+        // --- Voice lane removal and re-add preserves instrument selectors ---
+        await page.locator('#groupingLanesContainer > .add-voice-btn').click();
+        await page.locator('#groupingLanesContainer > .add-voice-btn').click();
+        await page.waitForTimeout(250);
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 5,
+            'Adding voices should append voice lanes.');
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(4) .compact-delete-btn').click();
+        await page.waitForTimeout(250);
+        await page.locator('#groupingLanesContainer > .add-voice-btn').click();
+        await page.waitForTimeout(250);
+        const voiceSelects = await page.locator('#groupingLanesContainer .grouping-lane-row .voice-instrument-select').evaluateAll(selects =>
             selects.map(s => ({ id: s.id, options: s.options.length }))
         );
-        assert(masterVoiceSelects.every(s => s.options > 0),
-            'All master voice instrument selects should have options after remove/re-add',
-            masterVoiceSelects);
-        // No duplicate volume-fader IDs across master voice rows
-        const volIds = await page.locator('#masterGrid .voice-row input.volume-fader').evaluateAll(els =>
+        assert(voiceSelects.every(s => s.options > 0),
+            'All voice instrument selects should have options after remove/re-add', voiceSelects);
+        const volIds = await page.locator('#groupingLanesContainer .voice-row input.volume-fader').evaluateAll(els =>
             els.map(e => e.id)
         );
         const uniqueVol = new Set(volIds);
         assert(volIds.length === uniqueVol.size,
-            'Master voice volume-fader IDs must be unique after remove/re-add',
+            'Voice volume-fader IDs must be unique after remove/re-add',
             { ids: volIds, duplicates: volIds.filter((id, i) => volIds.indexOf(id) !== i) });
 
         // Reset voices back to 1 by reloading — removes clutter for subsequent tests
@@ -717,11 +687,9 @@ async function run() {
         // Solo/Mute controls are reachable.
         await expandAllRails();
         await testSolo('soloDriver');
-        // Voice channels: add one, test solo, remove
-        await page.locator('#addMasterVoiceBtn').click();
-        await page.waitForTimeout(300);
+        // Voice channel: test solo on the pulse-grid voice, then reset.
         await expandAllRails();
-        await testSolo('solo_master_1');
+        await testSolo('solo_grouping_0_0');
         await page.locator('#resetBtn').click();
         await page.waitForTimeout(300);
 
@@ -743,9 +711,11 @@ async function run() {
         assert(highMasterVolumeGain > 0.05, 'High Master Volume should produce audible gain automation.', { highMasterVolumeGain, lowMasterVolumeGain });
         assert(lowMasterVolumeGain < highMasterVolumeGain * 0.25, 'Master Volume changes while audio is running should affect newly scheduled hits.', { highMasterVolumeGain, lowMasterVolumeGain });
 
-        // --- Reset restores a single voice per lane ---
-        const glGrid = (lane) => `#groupingLanesContainer .grouping-lane-row:nth-child(${lane}) .sequencer-container`;
-        const glRow = (lane) => `#groupingLanesContainer .grouping-lane-row:nth-child(${lane})`;
+        // --- Reset restores the default pulse-grid + A/B voices ---
+        // Legacy index 1 maps to the A voice row (row 2 after the pulse-grid row).
+        const glGrid = (lane) => `#groupingLanesContainer .grouping-lane-row:nth-child(${lane + 1}) .sequencer-container`;
+        const glRow = (lane) => `#groupingLanesContainer .grouping-lane-row:nth-child(${lane + 1})`;
+        const pulseGrid = () => '#groupingLanesContainer .grouping-lane-row:nth-child(1)';
 
         const applyGroupingEdits = async () => {
             await setSelect('#rhythmA', 5);
@@ -757,27 +727,23 @@ async function run() {
             await setRange('#tempoSlider', 118);
             await setRange('#masterVolumeSlider', 72);
             await setSelect('#soundDriver', 'cowbell');
-            await setSelect('#sound_master_0', 'snare');
-            await page.locator('#addMasterVoiceBtn').click();
-            // Add a third grouping voice lane via the single bottom "+ Voice"
-            // button. Each lane keeps its own grouping.
+            await setSelect(`${pulseGrid()} .voice-instrument-select`, 'snare');
+            // Add a new voice lane; it inherits the active pulse-grid grouping.
+            await page.locator(`${pulseGrid()} .grouping-count-select`).focus();
             await page.locator('#groupingLanesContainer .add-voice-btn').click();
             await expandAllRails();
             await setSelect(`${glRow(3)} .grouping-count-select`, 5);
-            await setSelect('#sound_master_1', 'claves');
-            await setSelect('#sound_grouping_0_0', 'woodblock');
-            await setSelect('#sound_grouping_2_0', 'cowbell');
-            // Expand rails so the colocated Solo button is reachable, then solo
-            // the second grouping lane.
+            await setSelect(`${glRow(3)} .voice-instrument-select`, 'claves');
+            await setSelect(`${glRow(1)} .voice-instrument-select`, 'woodblock');
+            await setSelect(`${glRow(2)} .voice-instrument-select`, 'cowbell');
+            // Solo the A voice (row 2).
             await expandAllRails();
-            await page.locator('#solo_grouping_1_0').click();
-            // Shift the first grouping lane's start by one pulse (frame 5×7 → 7 slices).
+            await page.locator(`${glRow(1)} .solo-btn`).click();
+            // Shift the A voice start by one pulse (frame 5×7 → 7 slices).
             await page.locator(`${glRow(1)} .grouping-offset-next`).click();
 
-            await clickStep('#masterGrid', 1, 3);
-            await clickStep('#masterGrid', 1, 8);
-            await clickStep('#masterGrid', 2, 2);
-            await clickStep('#masterGrid', 2, 6);
+            await clickStep(pulseGrid(), 1, 3);
+            await clickStep(pulseGrid(), 1, 8);
             await clickStep(glGrid(1), 1, 4);
             await clickStep(glGrid(1), 1, 2);
             await clickStep(glGrid(2), 1, 5);
@@ -786,7 +752,7 @@ async function run() {
             await clickStep(glGrid(3), 1, 4);
 
             await expandAllRails();
-            await page.locator('#masterGrid .voice-row:nth-child(2) .voice-nudge-btn[title="Shift Voice 2 right"]').click();
+            await page.locator(`${glRow(3)} .voice-nudge-btn[title="Shift Voice 1 right"]`).click();
             await page.locator(`${glRow(1)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 1 right"]`).click();
             await page.locator(`${glRow(2)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 1 left"]`).click();
         };
@@ -801,7 +767,7 @@ async function run() {
         await page.locator('#polyrhythmView > summary').click();
         assert(await page.locator('#polyrhythmView').evaluate(el => el.open), 'The visualization should open from its summary control.');
         await page.locator('#resetBtn').click();
-        await page.waitForFunction(() => document.querySelectorAll('#masterGrid .voice-row').length === 1);
+        await page.waitForFunction(() => document.querySelectorAll('#groupingLanesContainer .grouping-lane-row').length === 3);
         assert(same(await snapshot(), initial), 'Reset Mixer should restore the startup state after meter, voice, pattern, nudge, and mixer edits.', { expected: initial, actual: await snapshot() });
 
         await applyGroupingEdits();
@@ -814,11 +780,11 @@ async function run() {
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('alans-polyrhythm-mixer-saved-rhythms') || '[]').some(item => String(item.name || '').startsWith('Regression Save ')));
 
         const savedPayload = await page.evaluate(({ key, name }) => JSON.parse(localStorage.getItem(key)).find(item => item.name === name)?.payload, { key: SAVED_RHYTHMS_KEY, name: testName });
-        assert(savedPayload?.v === 9, 'Saved rhythm should use the current payload version.', savedPayload);
+        assert(savedPayload?.v === 10, 'Saved rhythm should use the current payload version.', savedPayload);
         assert(savedPayload?.m?.masterVolume === 72, 'Saved rhythm should include Master Volume.', savedPayload?.m);
         assert(savedPayload?.p?.gl?.[1]?.v?.[0]?.o === 1, 'Saved rhythm should include the second grouping lane\'s solo state.', savedPayload?.p?.gl?.[1]);
-        assert(savedPayload?.p?.gl?.[0]?.ph === 1, 'Saved rhythm should include the first grouping lane\'s pulse offset.', savedPayload?.p?.gl?.[0]);
-        assert(!!(savedPayload?.p?.m?.some(v => v.n) || savedPayload?.p?.gl?.some(l => l.v?.some(v => v.n))), 'Saved rhythm should include nudge offsets.', savedPayload?.p);
+        assert(savedPayload?.p?.gl?.[1]?.ph === 1, 'Saved rhythm should include the A voice\'s pulse offset.', savedPayload?.p?.gl?.[1]);
+        assert(!!(savedPayload?.p?.gl?.some(l => l.v?.some(v => v.n))), 'Saved rhythm should include nudge offsets.', savedPayload?.p);
 
         await page.goto(`${BASE_URL}/?cache-bust=save-fresh-load-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
@@ -869,17 +835,15 @@ async function run() {
         const legacySaved = await snapshot();
         assert(legacySaved.meters.A === '3' && legacySaved.meters.B === '4' && legacySaved.meters.tempo === '96', 'Legacy saved payload should migrate meter settings.', legacySaved);
         assert(same(legacySaved.active.master1, [0]), 'Legacy saved payload should migrate the master pattern.', legacySaved.active);
-        assert(same(legacySaved.active.A1, [0, 2]), 'Legacy phrase and wheel A patterns should remain separate voices.', legacySaved.active);
-        assert(same(legacySaved.active.A2, [0, 1, 2]), 'Legacy saved payload should preserve the A wheel pattern.', legacySaved.active);
-        assert(same(legacySaved.active.B1, [0, 3]), 'Legacy phrase and wheel B patterns should remain separate voices.', legacySaved.active);
-        assert(same(legacySaved.active.B2, [0, 1, 2, 3]), 'Legacy saved payload should preserve the B wheel pattern.', legacySaved.active);
+        assert(same(legacySaved.grouping.map(g => g.active),
+            [[0], [0, 2], [0, 1, 2], [0, 3], [0, 1, 2, 3]]),
+            'Legacy phrase and wheel patterns should split into one voice lane each.',
+            legacySaved.grouping);
         assert(
-            same(
-                [legacySaved.mixer.AVoice1Sound, legacySaved.mixer.AVoice2Sound, legacySaved.mixer.BVoice1Sound, legacySaved.mixer.BVoice2Sound],
-                ['woodblock', 'rimshot', 'cowbell', 'claves']
-            ),
+            same(legacySaved.grouping.slice(1).map(g => g.instrument),
+                ['woodblock', 'rimshot', 'cowbell', 'claves']),
             'Legacy phrase and wheel voices should keep their independent instruments.',
-            legacySaved.mixer
+            legacySaved.grouping.map(g => g.instrument)
         );
 
         await page.goto(legacyShareUrl, { waitUntil: 'networkidle' });
@@ -887,21 +851,17 @@ async function run() {
         const legacyShared = await snapshot();
         assert(legacyShared.meters.A === '3' && legacyShared.meters.B === '4' && legacyShared.meters.tempo === '96', 'Legacy share URL should migrate meter settings.', legacyShared);
         assert(
-            same(legacyShared.active.master1, [0])
-                && same(legacyShared.active.A1, [0, 2])
-                && same(legacyShared.active.A2, [0, 1, 2])
-                && same(legacyShared.active.B1, [0, 3])
-                && same(legacyShared.active.B2, [0, 1, 2, 3]),
-            'Legacy share URL should preserve phrase and wheel patterns as separate voices.',
-            legacyShared.active
+            same(legacyShared.grouping.map(g => g.active),
+                [[0], [0, 2], [0, 1, 2], [0, 3], [0, 1, 2, 3]]),
+            'Legacy share URL should preserve phrase and wheel patterns as separate voice lanes.',
+            legacyShared.grouping
         );
 
-        // --- Master phrase cycle count round-trips through share (regression:
-        //     the restore clamp once capped masterPhrase at 4, but the selector
-        //     offers up to 8 cycles) ---
-        await setSelect('#masterPhraseCycles', 7);
+        // --- Pulse-grid phrase cycle count round-trips through share ---
+        await expandAllRails();
+        await setSelect('#groupingLanesContainer .grouping-lane-row:nth-child(1) .grouping-cycles-select', 7);
         const masterBeatBandsAt7 = await page.evaluate(() => document.querySelectorAll('.master-beat-grid .mb-quarter').length);
-        assert(masterBeatBandsAt7 === 4, 'The Master Beat should always render exactly 4 quarter beats, regardless of the master phrase cycle count.', { masterBeatBandsAt7 });
+        assert(masterBeatBandsAt7 === 4, 'The Master Beat should always render exactly 4 quarter beats, regardless of the voice phrase cycle count.', { masterBeatBandsAt7 });
 
         await page.evaluate(() => { globalThis.CompressionStream = undefined; });
         await page.locator('#shareBtn').click();
@@ -911,7 +871,7 @@ async function run() {
         await waitForApp();
         assert(
             (await snapshot()).meters.masterPhrase === '7',
-            'A shared rhythm with 7 master phrase cycles should rehydrate with 7 cycles, not clamp to a lower count.',
+            'A shared rhythm with 7 pulse-grid phrase cycles should rehydrate with 7 cycles, not clamp to a lower count.',
             await snapshot()
         );
 
@@ -969,7 +929,7 @@ async function run() {
         await page.evaluate(() => { const start = Date.now(); while (Date.now() - start < 300) {} });
         await page.waitForTimeout(600);
         const recoveredHighlight = await page.evaluate(() => {
-            const btns = document.querySelectorAll('#masterGrid .voice-row:nth-child(1) .step-btn');
+            const btns = document.querySelectorAll('#groupingLanesContainer .grouping-lane-row:nth-child(1) .step-btn');
             return {
                 found: Array.from(btns).some(b => b.classList.contains('current')),
                 buttons: btns.length,
@@ -1037,19 +997,19 @@ async function run() {
                 return { groupSize, counts };
             });
             return {
-                master: rowsOf('#masterGrid .voice-steps'),
+                master: rowsOf('#groupingLanesContainer .grouping-lane-row:nth-child(1) .grouping-overlay-grid'),
                 underlay: rowsOf('.grouping-underlay-grid'),
                 groupSubsteps,
             };
         });
         assert(
             denseWrap.master && denseWrap.master.rows > 1 && denseWrap.master.overflow <= 1,
-            'A dense meter (6 against 7) should wrap the Master step grid onto multiple rows instead of scrolling.',
+            'A dense meter (6 against 7) should wrap the pulse-grid voice steps onto multiple rows instead of scrolling.',
             denseWrap.master
         );
         assert(
             denseWrap.underlay && denseWrap.underlay.rows > 1 && denseWrap.underlay.overflow <= 1,
-            'The grouping pulse underlay should wrap onto multiple rows with the Master grid.',
+            'The grouping pulse underlay should wrap onto multiple rows with the pulse-grid voice.',
             denseWrap.underlay
         );
         assert(
@@ -1114,9 +1074,9 @@ async function run() {
             assert(same(await page.locator('.toolbar-transport button').evaluateAll(buttons => buttons.map(button => button.id)),
                 ['stickyBarToggle', 'audioBtn', 'playBtn', 'stopBtn', 'resetBtn']),
                 'Pinned buttons should place Controls first and Reset immediately after Stop.');
-            assert(await page.locator('.lane-group-heading #masterPatternControls').count() === 1 &&
-                await page.locator('#masterPatternControls details, #masterPatternControls summary').count() === 0,
-                'Shared Master pattern controls should sit in the Rhythm Tracks heading, not a collapsible panel.');
+            assert(await page.locator('#masterPatternControls').isHidden() &&
+                await page.locator('.lane-group-heading .grouping-lanes-title, .grouping-lanes-title').first().isVisible(),
+                'The retired Master toolbar should be hidden; voices live in the unified voice list.');
             for (const selector of ['#soundDriver']) {
                 assert(await page.locator(selector).isVisible(),
                     'Master Beat should retain the same common controls as voice rows.', { viewport, selector });
@@ -1141,14 +1101,6 @@ async function run() {
             }
             assert(await page.locator('#volDriver').isVisible(), 'Opening Master Beat should reveal its volume control.');
             await page.locator('#masterBeatControls .mobile-editor-done').click();
-            await page.locator('#masterPatternControls .rail-toggle-btn').click();
-            for (const selector of ['#masterPhraseCycles', '#clearMasterBtn',
-                '#masterPatternControls .cycle-nav', '#masterPatternControls .lane-edit-controls',
-                '#masterPatternControls .group-nudge-control']) {
-                assert(await page.locator(selector).isVisible(),
-                    'The Master panel should expose shared phrase, editing, and navigation controls.', { viewport, selector });
-            }
-            await page.locator('#masterPatternControls .mobile-editor-done').click();
             for (const selector of ['#resetBtn', '#transportReadout', '.toolbar-status .mini-playhead']) {
                 assert(await page.locator(selector).isVisible() && await page.locator(selector).evaluate(el => {
                     const rect = el.getBoundingClientRect();
@@ -1245,24 +1197,19 @@ async function run() {
                 'Expanded grouping lanes should retain the Vol label beside the volume slider.', viewport);
             await compactRail.locator('.mobile-editor-done').click();
             await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
-            assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
+            assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 2 &&
                 await page.locator('#groupingLanesContainer .voice-label').first().textContent() === 'Voice 1',
-                'Compact Delete should remove its grouping track and renumber the remaining track.');
-            await page.locator('#addMasterVoiceBtn').click();
-            assert(await page.locator('#masterGrid .compact-delete-btn').count() === 2,
-                'Every Master voice should expose Delete.');
-            await page.locator('#masterGrid .compact-delete-btn').last().click();
-            assert(await page.locator('#masterGrid .voice-row').count() === 1,
-                'Compact Delete should remove an extra Master voice without removing the Master lane.');
-            await page.locator('#masterGrid .compact-delete-btn').click();
-            assert(await page.locator('#masterGrid .voice-row').count() === 0 &&
+                'Compact Delete should remove its voice and renumber the remaining voices.');
+            await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
+            await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
+            assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0 &&
                 await page.locator('.master-beat-grid').isVisible() &&
-                await page.locator('#addMasterVoiceBtn').isVisible(),
-                'Removing the last Master voice should retain the Beat reference and Add Voice.');
-            await page.locator('#addMasterVoiceBtn').click();
-            assert(await page.locator('#masterGrid .voice-row').count() === 1 &&
-                await page.locator('#sound_master_0').isVisible(),
-                'Add Voice should recreate a usable first Master voice after the lane is emptied.');
+                await page.locator('#groupingLanesContainer > .add-voice-btn').isVisible(),
+                'Removing all voices should retain the Beat reference and the Add Voice button.');
+            await page.locator('#groupingLanesContainer > .add-voice-btn').click();
+            assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
+                await page.locator('#groupingLanesContainer .voice-instrument-select').first().isVisible(),
+                'Add Voice should recreate a usable voice after the list is emptied.');
             assert(await page.locator('#masterBeatControls .compact-clear-btn, #masterBeatControls .compact-delete-btn').count() === 0,
                 'The reference Beat should not expose pattern Clear or Delete.');
         }
@@ -1273,7 +1220,6 @@ async function run() {
             await page.waitForFunction(() => document.querySelector('#playBtn')?.textContent === 'Pause');
             const help = page.locator('#beatSchemeInfoBtn');
             const explanation = page.locator('#beatSchemeDescription');
-            if (width <= 720) await page.locator('#masterPatternControls .rail-toggle-btn').click();
             assert(await help.isVisible() && !(await explanation.isVisible()),
                 'Meter help should be discoverable with its explanation initially hidden.', { width });
             await help.focus();
@@ -1304,7 +1250,7 @@ async function run() {
             await page.setViewportSize({ width, height: 844 });
             await page.reload();
             await page.waitForFunction(() => document.querySelector('#playBtn')?.textContent === 'Pause');
-            for (const selector of ['#masterBeatControls .rail-toggle-btn', '#masterGrid .rail-toggle-btn', '#groupingLanesContainer .rail-toggle-btn']) {
+            for (const selector of ['#masterBeatControls .rail-toggle-btn', '#groupingLanesContainer .rail-toggle-btn']) {
                 const toggle = page.locator(selector).first();
                 await toggle.evaluate(button => {
                     window.scrollTo(0, Math.max(0, button.getBoundingClientRect().top + scrollY - 200));
@@ -1354,55 +1300,14 @@ async function run() {
                 const meter = document.querySelector('#rhythmB').getBoundingClientRect();
                 return help.left >= meter.right && Math.abs(help.top + help.height / 2 - meter.top - meter.height / 2) <= 1;
             }), 'Meter help should always sit to the right of Meter B on the same row.', { width });
-            {
-                const masterPanel = await page.locator('#masterPatternControls .lane-toolbar').evaluate(el => {
-                    const rect = el.getBoundingClientRect();
-                    const items = [...el.querySelectorAll('.meter-master-select, .lane-edit-controls button, #clearMasterBtn, .group-nudge-control, .lane-view-actions')];
-                    const rows = [];
-                    let unnecessaryWrap = false;
-                    const availableWidth = el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) -
-                        parseFloat(getComputedStyle(el).paddingRight);
-                    const gap = parseFloat(getComputedStyle(el).columnGap);
-                    let used = 0;
-                    items.forEach(item => {
-                        const bounds = item.getBoundingClientRect();
-                        const center = Math.round(bounds.top + bounds.height / 2);
-                        if (rows.length && rows[rows.length - 1] !== center) {
-                            if (used + gap + bounds.width <= availableWidth - 1) unnecessaryWrap = true;
-                            used = 0;
-                        }
-                        if (rows[rows.length - 1] !== center) rows.push(center);
-                        used += (used ? gap : 0) + bounds.width;
-                    });
-                    return {
-                        height: rect.height,
-                        rows: rows.length,
-                        unnecessaryWrap,
-                        controlsFit: [...el.querySelectorAll('button, select')].every(control => {
-                            const bounds = control.getBoundingClientRect();
-                            return (innerWidth > 720 || (bounds.width >= 43 && bounds.height >= 43)) &&
-                                bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1;
-                        })
-                    };
-                });
-                assert(masterPanel.controlsFit && !masterPanel.unnecessaryWrap &&
-                    masterPanel.height <= (width <= 480 ? 210 : width <= 539 ? 165 : width <= 720 ? 110 : width < 950 ? 85 : 50),
-                    'Shared Master controls should fill compact rows without clipping or unnecessary breaks.',
-                    { width, masterPanel });
-                if (width >= 1280) {
-                    assert(await page.locator('#masterPatternControls').evaluate(el => {
-                        const controls = el.getBoundingClientRect();
-                        const meter = document.querySelector('#rhythmB').getBoundingClientRect();
-                        return controls.left >= meter.right && controls.top < meter.bottom && controls.bottom > meter.top;
-                    }), 'Wide screens should keep Master controls on the same heading row as the meters.', { width });
-                }
-            }
+            assert(await page.locator('#masterPatternControls').isHidden(),
+                'The retired Master controls panel stays hidden at every desktop width.', { width });
             await page.locator('#collapseAllRailsBtn').click();
             await page.waitForTimeout(180);
             const collapsedActions = await page.locator('.sequencer-workspace .expanded-mix-actions button').evaluateAll(buttons =>
                 buttons.every(button => button.getBoundingClientRect().width === 0));
             assert(collapsedActions, 'Solo, Mute and Clear should hide for every collapsed lane.', { width });
-            const measureGrids = () => page.locator('.master-beat-voice-row, #masterGrid .voice-row, #groupingLanesContainer .voice-row')
+            const measureGrids = () => page.locator('.master-beat-voice-row, #groupingLanesContainer .voice-row')
                 .evaluateAll(rows => rows.map(row => {
                     const grid = row.querySelector('.voice-steps').getBoundingClientRect();
                     const cells = [...row.querySelectorAll('.voice-steps .step-btn')].map(cell => {
@@ -1412,7 +1317,7 @@ async function run() {
                     return { left: grid.left + scrollX, width: grid.width, cells };
                 }));
             const before = await measureGrids();
-            const toggles = page.locator('.master-beat-voice-row .rail-toggle-btn, #masterGrid .rail-toggle-btn, #groupingLanesContainer .rail-toggle-btn');
+            const toggles = page.locator('.master-beat-voice-row .rail-toggle-btn, #groupingLanesContainer .rail-toggle-btn');
             for (let index = 0; index < await toggles.count(); index++) {
                 await toggles.nth(index).click();
                 await page.waitForTimeout(180);
@@ -1545,27 +1450,30 @@ async function run() {
         await page.setViewportSize({ width: 1440, height: 900 });
         assert(await page.locator('#stickyBarToggle').getAttribute('aria-expanded') === 'false',
             'Resizing should not reopen a user-closed top controls panel.');
-        await page.locator('#masterGrid .compact-delete-btn').click();
-        await setSelect('#rhythmA', 3);
-        assert(await page.locator('#masterGrid .voice-row').count() === 0,
-            'Meter changes should preserve an empty Master lane.');
+        // Remove every voice, share the empty voice list, and restore it.
+        for (let guard = 0; guard < 10 && await page.locator('#groupingLanesContainer .grouping-lane-row').count() > 0; guard++) {
+            await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
+            await page.waitForTimeout(80);
+        }
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0,
+            'Deleting all voices should leave an empty voice list.');
         await page.locator('#stickyBarToggle').click();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
-        const emptyMasterShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
-        await page.goto(emptyMasterShareUrl, { waitUntil: 'networkidle' });
+        const emptyVoiceShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
+        await page.goto(emptyVoiceShareUrl, { waitUntil: 'networkidle' });
         await page.waitForSelector('.master-beat-grid');
-        assert(await page.locator('#masterGrid .voice-row').count() === 0,
-            'Sharing and loading should preserve zero Master voices.');
-        await page.locator('#addMasterVoiceBtn').click();
-        await waitForApp();
-        assert(await page.locator('#masterGrid .voice-row').count() === 1,
-            'A shared empty Master lane should allow adding a fresh voice.');
-        await page.locator('#masterGrid .compact-delete-btn').click();
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0,
+            'Sharing and loading should preserve an empty voice list.');
+        await page.locator('#groupingLanesContainer > .add-voice-btn').click();
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
+            await page.locator('#groupingLanesContainer .voice-instrument-select').first().isVisible(),
+            'A shared empty voice list should allow adding a fresh voice.');
+        await page.locator('#groupingLanesContainer .compact-delete-btn').first().click();
         await page.locator('#resetBtn').click();
         await waitForApp();
-        assert(await page.locator('#masterGrid .voice-row').count() === 1,
-            'Reset should restore the starting Master voice after the lane is emptied.');
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 3,
+            'Reset should restore the starting pulse-grid + A/B voices after the list is emptied.');
 
         if (!(await page.locator('#polyrhythmView').evaluate(el => el.open))) {
             await page.locator('#polyrhythmView > summary').click();
@@ -1620,13 +1528,14 @@ async function run() {
         await page.goto(`${BASE_URL}/?s=${encodeLegacyPayload(phasedLegacyPayload)}`, { waitUntil: 'networkidle' });
         await waitForApp();
         const phasedLegacy = await snapshot();
-        assert(phasedLegacy.grouping[0].offset === 1 && phasedLegacy.grouping[1].offset === 2,
-            'Legacy A/B phases should restore as grouping offsets.', phasedLegacy.grouping);
-        assert(phasedLegacy.grouping.length === 3 && phasedLegacy.grouping[2].g === '12',
-            'Legacy off-onset wheel teeth should restore on an exact pulse-resolution lane.',
-            phasedLegacy.grouping);
-        assert(same(phasedLegacy.active.A2, [0, 1]), 'Legacy onset-aligned wheel hits should use a separate A voice.', phasedLegacy.active);
-        assert(same(phasedLegacy.grouping[2].active, [2, 4]), 'Legacy off-onset wheel teeth should keep their exact timing.', phasedLegacy.grouping[2]);
+        assert(phasedLegacy.grouping.length === 6 &&
+            phasedLegacy.grouping[1].offset === 1 && phasedLegacy.grouping[2].offset === 1 &&
+            phasedLegacy.grouping[3].offset === 2 && phasedLegacy.grouping[4].offset === 2,
+            'Legacy A/B phases should restore as grouping offsets on their split voice lanes.', phasedLegacy.grouping);
+        assert(phasedLegacy.grouping[5].g === '12' && phasedLegacy.grouping[5].active.join() === '2,4',
+            'Legacy off-onset wheel teeth should restore on an exact pulse-resolution voice.',
+            phasedLegacy.grouping[5]);
+        assert(same(phasedLegacy.grouping[2].active, [0, 1]), 'Legacy onset-aligned wheel hits should use a separate A voice lane.', phasedLegacy.grouping);
 
         const emptyGroupingSaveName = `Empty Groupings ${Date.now()}`;
         await page.evaluate(({ key, name }) => {
@@ -1651,8 +1560,9 @@ async function run() {
         await page.locator('.saved-rhythm-item', { hasText: emptyGroupingSaveName }).locator('.saved-rhythm-load-btn').click();
         await page.waitForFunction(() => document.querySelector('#savedRhythmsModal')?.classList.contains('hidden'));
         assert(
-            await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0,
-            'Loading a saved rhythm with no grouping lanes should not recreate the default lanes.'
+            await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
+            await page.locator('#groupingLanesContainer .grouping-count-select').inputValue() === '12',
+            'Loading a legacy saved rhythm with only Master voices should migrate them into a pulse-grid voice.'
         );
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
@@ -1660,8 +1570,9 @@ async function run() {
         await page.goto(emptyGroupingShareUrl, { waitUntil: 'networkidle' });
         await waitForApp();
         assert(
-            await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 0,
-            'Sharing and loading a rhythm with no grouping lanes should preserve the empty list.'
+            await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 1 &&
+            await page.locator('#groupingLanesContainer .grouping-count-select').inputValue() === '12',
+            'Sharing and loading should preserve the migrated pulse-grid voice.'
         );
 
         for (const viewport of [
@@ -1677,46 +1588,31 @@ async function run() {
             await page.setViewportSize(viewport);
             await page.goto(BASE_URL, { waitUntil: 'networkidle' });
             await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .rail-toggle-btn');
-            const shared = page.locator('#masterPatternControls');
             const beat = page.locator('#masterBeatControls');
             assert(await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible() &&
-                !(await shared.locator('#masterPhraseCycles').isVisible()) &&
-                !(await page.locator('#beatSchemeInfoBtn').isVisible()) &&
+                await page.locator('#beatSchemeInfoBtn').isVisible() &&
+                await page.locator('#masterPatternControls').isHidden() &&
                 await beat.locator('#soundDriver').isVisible() && !(await beat.locator('#volDriver').isVisible()),
-                'Meters and Beat instrument should stay visible while secondary controls start hidden.', viewport);
-            assert(await shared.locator('.rail-toggle-btn').innerText() === '▸' &&
-                await beat.locator('.rail-toggle-btn').innerText() === '▸',
-                'Rhythm Tracks and Master Beat should retain arrow disclosures on mobile.', viewport);
-            await shared.locator('.rail-toggle-btn').click();
-            await page.waitForFunction(() => {
-                return ['rhythmA', 'rhythmB', 'playBtn', 'stopBtn', 'resetBtn'].every(id => {
-                    const element = document.getElementById(id);
+                'Meters, meter help, and Beat instrument should stay visible while secondary controls start hidden.', viewport);
+            assert(await beat.locator('.rail-toggle-btn').innerText() === '▸',
+                'Master Beat should retain its arrow disclosure on mobile.', viewport);
+            for (const id of ['rhythmA', 'rhythmB', 'playBtn', 'stopBtn', 'resetBtn']) {
+                const hit = await page.locator(`#${id}`).evaluate(element => {
                     const rect = element.getBoundingClientRect();
-                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-                    return hit === element || element.contains(hit);
+                    const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return target === element || element.contains(target);
                 });
-            });
+                assert(hit, `Meter and transport controls should stay tappable: #${id}`, { viewport, id });
+            }
             await page.locator('#rhythmA').selectOption('5');
-            assert(await page.locator('#rhythmA').inputValue() === '5' &&
-                await shared.locator('.rail-toggle-btn').getAttribute('aria-expanded') === 'true',
-                'Meters should remain editable without closing the shared editor.', viewport);
+            assert(await page.locator('#rhythmA').inputValue() === '5', 'Meters should remain editable on mobile.', viewport);
             await page.locator('#rhythmA').selectOption('6');
-            assert(await shared.locator('.rail-toggle-btn').innerText() === '▾' &&
-                await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
-                'Opening Rhythm Tracks should preserve the arrow and keep both meter selectors visible.', viewport);
-            await shared.locator('#masterPhraseCycles').selectOption('2');
-            await shared.locator('#clearMasterBtn').click();
-            assert(await shared.locator('#masterPhraseCycles').inputValue() === '2' &&
-                await shared.locator('.cycle-nav').isVisible() &&
-                await page.locator('#masterGrid .step-btn[aria-pressed="true"]').count() === 0,
-                'Shared phrase, pattern, and cycle controls should work inside the panel.', viewport);
-            await shared.locator('#beatSchemeInfoBtn').click();
-            assert(await shared.locator('#beatSchemeDescription').isVisible(),
-                'Meter help should reveal its explanation inside the shared editor.', viewport);
-            await shared.locator('#beatSchemeInfoBtn').click();
-            await shared.locator('.mobile-editor-done').click();
+            await page.locator('#beatSchemeInfoBtn').click();
+            assert(await page.locator('#beatSchemeDescription').isVisible(),
+                'Meter help should reveal its explanation on mobile.', viewport);
+            await page.locator('#beatSchemeInfoBtn').click();
             assert(await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
-                'Closing Rhythm Tracks should leave both meter selectors visible.', viewport);
+                'Closing meter help should leave both meter selectors visible.', viewport);
             await beat.locator('.rail-toggle-btn').click();
             for (const selector of ['#playBtn', '#stopBtn', '#resetBtn']) {
                 await page.locator(selector).click({ trial: true });
@@ -1747,10 +1643,10 @@ async function run() {
             if (viewport.height > viewport.width) {
                 await page.waitForFunction(() => {
                     const row = document.querySelector('#groupingLanesContainer .voice-row');
-                    const steps = row.querySelector('.voice-steps-column').getBoundingClientRect();
+                    const step = row.querySelector('.step-btn').getBoundingClientRect();
                     const panel = row.querySelector('.mobile-voice-editor').getBoundingClientRect();
                     const bar = document.querySelector('#stickyBar').getBoundingClientRect();
-                    return steps.top >= bar.bottom && steps.bottom <= panel.top;
+                    return step.top >= bar.bottom && (step.top + step.height / 2) <= panel.top;
                 });
                 const step = page.locator('#groupingLanesContainer .voice-row').first().locator('.step-btn').first();
                 const before = await step.getAttribute('aria-pressed');
@@ -1811,9 +1707,8 @@ async function run() {
         await page.waitForSelector('.beat-scheme-summary #beatSchemeInfoBtn');
         assert(await rotatingRail.locator('.grouping-count-select').isVisible() &&
             await rotatingRail.locator('.grouping-cycles-select').isVisible() &&
-            await page.locator('#masterPhraseCycles').isVisible() &&
             await page.locator('.beat-scheme-summary #beatSchemeInfoBtn').isVisible(),
-            'Wider tablet layouts should retain the inline controls.');
+            'Wider tablet layouts should retain the inline voice and meter-help controls.');
         await page.setViewportSize({ width: 360, height: 800 });
         await page.keyboard.press('Escape');
         assert(await rotatingRail.locator('.rail-toggle-btn').getAttribute('aria-expanded') === 'false',

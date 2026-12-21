@@ -305,7 +305,7 @@ function resetMixerToStartingState() {
 
     resetFixedChannel(channels.driver, STARTING_MIXER_STATE.fixedChannels.driver);
 
-    resetLaneVoicesToSingle(lanes.master);
+    lanes.master.voices = [];
 
     // Collapse every voice's rail controls on reset (matches the default load state).
     lanes.master.voices.forEach(v => { v.railCollapsed = true; });

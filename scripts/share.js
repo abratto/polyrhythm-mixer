@@ -5,15 +5,15 @@
  * can share their configurations. Supports versioned payloads with automatic
  * migration from older formats, and fails silently on invalid data.
  *
- * Payload structure (v9):
- *   { v: 9, m: { A, B, masterPhrase, ... }, p: { m: [voice...], gl: [lane...] }, c: { driver, ... } }
+ * Payload structure (v10):
+ *   { v: 10, m: { A, B, masterPhrase, ... }, p: { m: [], gl: [voiceLane...] }, c: { driver, ... } }
  *
- * v8 introduced per-voice pulse detail: a voice may carry `pd` (per-cell
- * subdivision counts) and `sm` (per-cell sub-hit bitmasks). v9 extends the same
- * optional fields to grouping-lane voices (one entry per group cell). v7
- * payloads with a shared top-level `p.pd` are migrated by copying that grid
- * into each master voice. Older payloads load with all cells atomic.
- * Migration: v0-v8 payloads are automatically converted to v9 on load.
+ * v10 retires the fixed Master lane: every sequenced voice is a grouping-lane
+ * entry in `p.gl` (linked 'P' for the pulse-grid voice, 'A'/'B' for meters,
+ * null for user voices). Old `p.m` master voices migrate into a linked P lane.
+ * Voices may carry `pd` (per-cell subdivision counts) and `sm` (per-cell
+ * sub-hit masks). Older payloads load with all cells atomic.
+ * Migration: v0-v9 payloads are automatically converted to v10 on load.
  * Future versions (v > current) are rejected.
  */
 
@@ -21,7 +21,7 @@ import { lcm } from './math.js';
 import { serializeGroupingLanes, restoreGroupingLanes } from './grouping-lanes.js';
 import { clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
 
-const SHARE_VERSION = 9;
+const SHARE_VERSION = 10;
 
 // Meter values accepted on restore. Keep in sync with the #rhythmA / #rhythmB
 // option lists in index.html so shared/saved rhythms don't silently downgrade
@@ -458,6 +458,32 @@ function migrateV8toV9(payload) {
     return payload;
 }
 
+/** v9 → v10: the fixed Master lane (`p.m` + `m.masterPhrase`) becomes a linked
+ * pulse-grid voice lane (`g = LCM(A,B)`, `lk = 'P'`) in `p.gl`. */
+function migrateV9toV10(payload) {
+    const p = payload.p;
+    const m = payload.m;
+    if (p && typeof p === 'object') {
+        const masterVoices = Array.isArray(p.m) ? p.m : [];
+        if (masterVoices.length) {
+            if (!Array.isArray(p.gl)) p.gl = [];
+            const frame = lcm(m?.A || 1, m?.B || 1);
+            const masterCycles = clampInteger(m?.masterPhrase, 1, 8) ?? 1;
+            p.gl.unshift({
+                g: frame,
+                c: masterCycles,
+                ph: 0,
+                lk: 'P',
+                v: masterVoices
+            });
+        }
+        p.m = [];
+    }
+    if (m && typeof m === 'object') m.masterPhrase = 1;
+    payload.v = 10;
+    return payload;
+}
+
 /**
  * Runs the appropriate migration functions based on the payload version.
  * Throws if the payload is invalid or from a future (unsupported) version.
@@ -505,6 +531,11 @@ export function migratePayload(payload) {
     // v8 → v9 (grouping-lane cell detail fields are optional additions)
     if (payload.v === 8) {
         payload = migrateV8toV9(payload);
+    }
+
+    // v9 → v10 (fixed Master lane becomes a linked pulse-grid voice lane)
+    if (payload.v === 9) {
+        payload = migrateV9toV10(payload);
     }
 
     // Reject payloads from future versions

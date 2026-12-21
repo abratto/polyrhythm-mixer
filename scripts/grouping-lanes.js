@@ -28,10 +28,13 @@ import { ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js
 const COLORS = ['var(--glane-1)', 'var(--glane-2)', 'var(--glane-3)', 'var(--glane-4)', 'var(--glane-5)', 'var(--glane-6)', 'var(--glane-7)', 'var(--glane-8)'];
 const MAX_CYCLES = 8;
 const DEFAULT_SOUND = 'shaker';
+const PULSE_GRID_COLOR = '#ff9100';
+const LINK_COLORS = { P: PULSE_GRID_COLOR, A: COLORS[0], B: COLORS[1] };
 
 let _deps = null;
 let _nextId = 0;
 let _colorCursor = 0;
+let _activeLaneId = null;
 
 /** Group counts available for a frame: every divisor of `frame`, including 1
     (the whole master cycle as a single group). */
@@ -62,13 +65,14 @@ function makeVoice() {
 }
 
 /** Builds a lane object shaped for the multi-voice phrase renderer. */
-function makeLane(state, { groupCount, cycles = 1, linked = null, color = null }) {
+function makeLane(state, { groupCount, cycles = 1, linked = null, color = null, defaultSound = DEFAULT_SOUND }) {
     const id = _nextId++;
     const lane = {
         id,
         groupCount,
         cycles,
         linked,
+        defaultSound,
         // Offset: which pulse within the group the grouping starts on
         // (0..groupSize-1). Only meaningful when groupSize > 1.
         phase: 0,
@@ -110,7 +114,7 @@ function makeLane(state, { groupCount, cycles = 1, linked = null, color = null }
         const cycles = `${lane.count()} steps across ${lane.cycles} ${lane.cycles === 1 ? 'cycle' : 'cycles'}`;
         const offset = size > 1
             ? ` Each box is one group, split into its ${size} pulses; the highlighted segment is where the grouping starts (Offset ${lane.phase + 1}/${size}). Nudge Offset ← → to slide the grouping within its group.`
-            : ` The grouping spans the whole master cycle (one onset per cycle).`;
+            : ` Each box is one pulse.`;
         return `${groups} • ${cycles}.${offset}`;
     };
     // Group boxes are left unnumbered: the offset/start subdivision now carries
@@ -150,6 +154,20 @@ function shiftPhase(lane, direction) {
     rebuildGroupingLane(lane);
 }
 
+/** Tracks which voice lane was last interacted with so new voices can inherit
+ * its grouping/timing settings (grouping, phrase length, offset). */
+function markActiveLaneFromEvent(event) {
+    if (!_deps) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const row = target.closest('.grouping-lane-row');
+    if (!row || !_deps.container?.contains(row)) return;
+    const id = Number(row.dataset.groupingId);
+    if (Number.isInteger(id) && _deps.lanes.grouping.some(l => l.id === id)) {
+        _activeLaneId = id;
+    }
+}
+
 /** Creates a voice + channel on a lane and renders it. */
 export function addGroupingVoice(lane) {
     if (!_deps) return null;
@@ -167,7 +185,7 @@ export function addGroupingVoice(lane) {
     lane.voices.push(voice);
 
     const channel = createVoiceChannel(lane.container, voiceIndex, lane.channelPrefix,
-        { [lane.channelPrefix]: DEFAULT_SOUND }, 0.5);
+        { [lane.channelPrefix]: lane.defaultSound || DEFAULT_SOUND }, 0.5);
     voice.channel = channel;
     // If the row already exists (rebuild ordering), place its M/S in the header.
     voice._mountHeadMix?.(channel);
@@ -464,7 +482,7 @@ export function buildGroupingLanes() {
     if (lanes.grouping.length === 0) {
         const hint = document.createElement('div');
         hint.className = 'grouping-empty-hint';
-        hint.textContent = 'No groupings — add one below, or pick a meter to restore the polyrhythm pulse.';
+        hint.textContent = 'No voices — add one below, or pick a meter to restore the default voices.';
         container.appendChild(hint);
     }
     // A single + Voice at the bottom of the list adds a new grouping lane —
@@ -480,11 +498,19 @@ export function buildGroupingLanes() {
 export function initGroupingLanes(deps) {
     _deps = deps;
     _nextId = 0;
-    _colorCursor = 0;
+    _colorCursor = 2;
     deps.lanes.grouping = [];
-    const a = makeLane(deps.state, { groupCount: deps.state.A || 6, linked: 'A', color: COLORS[0] });
-    const b = makeLane(deps.state, { groupCount: deps.state.B || 4, linked: 'B', color: COLORS[1] });
-    deps.lanes.grouping.push(a, b);
+    const frame = deps.state.A && deps.state.B ? lcm(deps.state.A, deps.state.B) : 1;
+    const p = makeLane(deps.state, { groupCount: frame, linked: 'P', color: LINK_COLORS.P, defaultSound: 'clap' });
+    const a = makeLane(deps.state, { groupCount: deps.state.A || 6, linked: 'A', color: LINK_COLORS.A });
+    const b = makeLane(deps.state, { groupCount: deps.state.B || 4, linked: 'B', color: LINK_COLORS.B });
+    deps.lanes.grouping.push(p, a, b);
+    _activeLaneId = p.id;
+    if (deps.container && !deps.container.dataset.activeLaneWired) {
+        deps.container.dataset.activeLaneWired = '1';
+        deps.container.addEventListener('pointerdown', markActiveLaneFromEvent, true);
+        deps.container.addEventListener('focusin', markActiveLaneFromEvent, true);
+    }
     ensureCycleKeys(deps);
     buildGroupingLanes();
 }
@@ -496,19 +522,36 @@ function ensureCycleKeys(deps) {
     });
 }
 
-/** Adds a new grouping lane (defaults to the smallest valid grouping not
-    already present, so it adds a new rhythm rather than duplicating one). */
+/** Adds a new voice lane. By default it inherits the active voice's grouping,
+ * phrase length, and offset so layered voices can share the same grid; the
+ * user can then change any of those independently. */
 export function addGroupingLane(groupCount = null) {
     if (!_deps) return null;
     const { state, lanes } = _deps;
     const valid = divisorsForGroups(state.mainTeeth);
-    const used = new Set(lanes.grouping.map(l => l.groupCount));
-    const smallestUnused = valid.find(d => !used.has(d));
-    const count = valid.includes(groupCount)
-        ? groupCount
-        : (smallestUnused ?? nearestValue(valid, state.B));
-    const lane = makeLane(state, { groupCount: count, linked: null });
+    const active = lanes.grouping.find(l => l.id === _activeLaneId) ||
+        lanes.grouping[lanes.grouping.length - 1] || null;
+    let count;
+    if (valid.includes(groupCount)) {
+        count = groupCount;
+    } else if (active) {
+        count = valid.includes(active.groupCount)
+            ? active.groupCount
+            : nearestValue(valid, active.groupCount);
+    } else {
+        count = valid[valid.length - 1] || 1;
+    }
+    const lane = makeLane(state, {
+        groupCount: count,
+        cycles: active ? active.cycles : 1,
+        linked: null
+    });
+    if (active) {
+        lane.phase = active.phase || 0;
+        normalizePhase(lane);
+    }
     lanes.grouping.push(lane);
+    _activeLaneId = lane.id;
     ensureCycleKeys(_deps);
     buildGroupingLanes();
     return lane;
@@ -522,6 +565,7 @@ export function removeGroupingLane(index) {
     if (index < 0 || index >= lanes.grouping.length) return;
     const [removed] = lanes.grouping.splice(index, 1);
     clearProjectionForLane(removed);
+    if (_activeLaneId === removed.id) _activeLaneId = null;
     delete state.followPlayhead[removed.cycleKey];
     delete state.visibleCycle[removed.cycleKey];
     _deps.channels.groupingVoices = lanes.grouping.flatMap(l => l.voiceChannels);
@@ -546,12 +590,18 @@ export function syncGroupingLanesToFrame() {
     // control (e.g. Master Phrase Length) triggers a system rebuild.
     let changed = frame !== _lastSyncedFrame;
 
-    // The meter pair always asserts its skeleton: if a linked lane was deleted,
-    // picking a polyrhythm recreates it (pre-tapped with the canonical pulse)
-    // ahead of the user lanes. Insert B first so A lands ahead of it.
-    ['B', 'A'].forEach(lk => {
+    // The meter pair and pulse grid always assert their skeleton: if a linked
+    // lane was deleted, picking a meter recreates it ahead of user voices.
+    // Insert B first, then A, then the pulse grid so order is Pulse grid / A / B.
+    ['B', 'A', 'P'].forEach(lk => {
         if (lanes.grouping.some(l => l.linked === lk)) return;
-        const lane = makeLane(state, { groupCount: state[lk], linked: lk, color: lk === 'A' ? COLORS[0] : COLORS[1] });
+        const target = lk === 'P' ? frame : state[lk];
+        const lane = makeLane(state, {
+            groupCount: valid.includes(target) ? target : nearestValue(valid, target),
+            linked: lk,
+            color: LINK_COLORS[lk],
+            defaultSound: lk === 'P' ? 'clap' : DEFAULT_SOUND
+        });
         lanes.grouping.unshift(lane);
         resetLaneVoicesToDefault(lane);
         changed = true;
@@ -559,7 +609,9 @@ export function syncGroupingLanesToFrame() {
 
     lanes.grouping.forEach(lane => {
         const previous = lane.groupCount;
-        if (lane.linked === 'A' || lane.linked === 'B') {
+        if (lane.linked === 'P') {
+            lane.groupCount = frame;
+        } else if (lane.linked === 'A' || lane.linked === 'B') {
             const target = state[lane.linked];
             if (valid.includes(target)) {
                 lane.groupCount = target;
@@ -569,9 +621,15 @@ export function syncGroupingLanesToFrame() {
         } else if (!valid.includes(lane.groupCount)) {
             lane.groupCount = nearestValue(valid, lane.groupCount);
         }
-        // A grouping change invalidates the old step pattern; reset to default.
         if (lane.groupCount !== previous) {
-            resetLaneVoicesToDefault(lane);
+            if (lane.linked === 'P') {
+                // The pulse-grid voice follows the LCM frame while preserving
+                // the pattern prefix the way the old Master lane did.
+                resizeLaneVoices(lane, { fillNew: false });
+            } else {
+                // Other grouping changes invalidate the old step pattern.
+                resetLaneVoicesToDefault(lane);
+            }
             changed = true;
         }
         // groupSize depends on mainTeeth, so the offset can go out of range.
@@ -591,14 +649,16 @@ export function resetGroupingLanes() {
     if (!_deps) return;
     const { state, lanes, channels } = _deps;
     _nextId = 0;
-    _colorCursor = 0;
+    _colorCursor = 2;
     lanes.grouping = [];
     channels.groupingVoices = [];
     state.followPlayhead = { master: true };
     state.visibleCycle = { master: 0 };
-    const a = makeLane(state, { groupCount: state.A, linked: 'A', color: COLORS[0] });
-    const b = makeLane(state, { groupCount: state.B, linked: 'B', color: COLORS[1] });
-    lanes.grouping.push(a, b);
+    const p = makeLane(state, { groupCount: state.mainTeeth, linked: 'P', color: LINK_COLORS.P, defaultSound: 'clap' });
+    const a = makeLane(state, { groupCount: state.A, linked: 'A', color: LINK_COLORS.A });
+    const b = makeLane(state, { groupCount: state.B, linked: 'B', color: LINK_COLORS.B });
+    lanes.grouping.push(p, a, b);
+    _activeLaneId = p.id;
     ensureCycleKeys(_deps);
     buildGroupingLanes();
 }
@@ -640,13 +700,24 @@ export function restoreGroupingLanes(data, applyVoiceState) {
         let cycles = Number.isInteger(entry.c) ? entry.c : 1;
         cycles = Math.max(1, Math.min(MAX_CYCLES, cycles));
 
-        const lane = makeLane(state, { groupCount, cycles, linked: entry.lk || null });
-        lane.phase = Number.isInteger(entry.ph) ? entry.ph : 0;
-        normalizePhase(lane);
-        lanes.grouping.push(lane);
-
+        // Option A: one voice per lane. Legacy payloads may carry multiple
+        // voices in one lane; split them into separate voice lanes sharing the
+        // same grouping/timing, keeping the linked role only on the first.
+        const linked = entry.lk || null;
+        if (linked === 'P') groupCount = state.mainTeeth;
         const voiceData = Array.isArray(entry.v) && entry.v.length ? entry.v : [{}];
-        voiceData.forEach(vd => {
+        voiceData.forEach((vd, vi) => {
+            const laneLinked = vi === 0 ? linked : null;
+            const lane = makeLane(state, {
+                groupCount,
+                cycles,
+                linked: laneLinked,
+                color: LINK_COLORS[laneLinked] || null,
+                defaultSound: laneLinked === 'P' ? 'clap' : DEFAULT_SOUND
+            });
+            lane.phase = Number.isInteger(entry.ph) ? entry.ph : 0;
+            normalizePhase(lane);
+            lanes.grouping.push(lane);
             const voice = addGroupingVoice(lane);
             if (!voice) return;
             voice.selected = new Array(lane.count()).fill(false);
@@ -655,6 +726,7 @@ export function restoreGroupingLanes(data, applyVoiceState) {
         });
     });
 
+    _activeLaneId = lanes.grouping[0]?.id ?? null;
     ensureCycleKeys(_deps);
     buildGroupingLanes();
     return true;

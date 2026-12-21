@@ -6131,3 +6131,10 @@
         .pulse-editor-cell-actions .pulse-clear-detail-btn {
             margin-left: 0;
         }
+
+        /* Retired Master lane chrome stays in the DOM only as a compatibility
+           host for the Master Beat rail and hidden legacy controls. */
+        #masterGrid[hidden],
+        #masterPatternControls[hidden] {
+            display: none !important;
+        }

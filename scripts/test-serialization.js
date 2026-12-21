@@ -26,8 +26,8 @@ function migrate(payload) {
         }
     });
 
-    const [laneA, laneB] = payload.p.gl;
-    assert.equal(payload.v, 9);
+    const [pulseLane, laneA, laneB] = payload.p.gl;
+    assert.equal(payload.v, 10);
     assert.equal(laneA.lk, 'A');
     assert.equal(laneA.ph, 1);
     assert.equal(laneB.lk, 'B');
@@ -44,12 +44,15 @@ function migrate(payload) {
         v: 0.5,
         u: 1
     });
-    assert.deepEqual(payload.p.m[0], {
+    assert.equal(pulseLane.lk, 'P');
+    assert.equal(pulseLane.g, 12);
+    assert.deepEqual(pulseLane.v[0], {
         s: [0, 4],
         i: 'clap',
         v: 0.2,
         u: 1
     });
+    assert.deepEqual(payload.p.m, []);
     assert.deepEqual(laneA.v[1], {
         s: [0, 1],
         i: 'rimshot',
@@ -82,7 +85,7 @@ function migrate(payload) {
         }
     });
 
-    const [laneA] = payload.p.gl;
+    const [, laneA] = payload.p.gl;
     assert.deepEqual(laneA.v[0], {
         s: [0, 7],
         i: 'phrase-a',
@@ -97,7 +100,7 @@ function migrate(payload) {
         u: 1,
         o: 1
     });
-    assert.deepEqual(payload.p.gl[2], {
+    assert.deepEqual(payload.p.gl[3], {
         g: 12,
         c: 1,
         ph: 0,
@@ -131,9 +134,12 @@ function migrate(payload) {
         }
     });
 
-    assert.equal(payload.p.gl[0].v.length, 2, 'A wheel should stay with the linked A lane');
-    assert.equal(payload.p.gl[1].v.length, 1, 'B wheel should not attach to an unrelated lane');
-    assert.deepEqual(payload.p.gl[2], {
+    const aLane = payload.p.gl.find(l => l.lk === 'A');
+    const customLane = payload.p.gl.find(l => l.lk === null && l.g === 6);
+    const wheelLane = payload.p.gl.find(l => l.lk === null && l.g === 12);
+    assert.equal(aLane.v.length, 2, 'A wheel should stay with the linked A lane');
+    assert.equal(customLane.v.length, 1, 'B wheel should not attach to an unrelated lane');
+    assert.deepEqual(wheelLane, {
         g: 12,
         c: 1,
         ph: 0,
@@ -149,7 +155,16 @@ function migrate(payload) {
         p: { m: [{ s: [0] }], gl: [], aw: { s: [] }, bw: { s: [] } },
         c: {}
     });
-    assert.deepEqual(payload.p.gl, []);
+    assert.equal(payload.v, 10);
+    assert.deepEqual(payload.p.m, []);
+    assert.equal(payload.p.gl.length, 1);
+    assert.deepEqual(payload.p.gl[0], {
+        g: 12,
+        c: 1,
+        ph: 0,
+        lk: 'P',
+        v: [{ s: [0] }]
+    });
 }
 
 console.log('Serialization migration checks passed.');

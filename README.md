@@ -15,10 +15,10 @@ The **audio clock drives the visual**. The master wheel angle is computed from t
 ## Features
 
 - **Polyrhythm sequencers** — Meter A and Meter B pulse lanes with individual tooth selection; each tooth lights up independently on click and triggers its own sound, gear dot, and spoke
-- **Grouping voice lanes** — The Master lane plus a dynamic list of grouping lanes (equal divisions of the master cycle). Each lane is one voice, shows one step per group, and has its own grouping selector; **+ Voice** adds a new lane and **×** removes one
-- **Independent groupings** — Each lane defaults to the chosen polyrhythm (e.g. 6 against 4 → 6- and 4-group lanes) and can be repointed at any divisor of the master cycle (including a single group) without affecting the others
+- **Voice lanes** — The Rhythm Tracks area is a flat list of voices; each voice is one lane with its own Grouping, Phrase Length, Offset, pattern, instrument, and mix controls. The default voices are the 12-group pulse grid (matching the LCM frame; it follows the frame when meters change), plus the linked Meter A and Meter B groupings (e.g. 6 and 4 groups for 6 against 4).
+- **Independent groupings** — Any voice can be repointed at any divisor of the master cycle (including a single group) without affecting the others. **+ Voice** adds a voice and inherits the active voice's grouping, phrase length, and offset by default.
 - **Grouping offset** — Each group cell is subdivided into its pulses; the **Offset** nudge shifts where the grouping starts within its group (e.g. the four distinct 3-against-4s of a 3-against-4 frame)
-- **Pulse & group-cell detail** — Open a master voice's collapsible rail and click **÷ Pulse** to divide one of its pulses into sub-slots, or open a grouping lane's voice rail and click **÷ Group** to divide any group cell (e.g. one of the 6 group cells in 6-against-4, each spanning 2 master pulses) the same way. The editor is scoped to one voice at a time; newly added voices start atomic with every cell undivided. The cycle length, frame, and other lanes stay unchanged.
+- **Per-voice cell detail** — Open a voice's collapsible rail and click **÷ Group** to divide any group cell into sub-slots (for the 12-group pulse-grid voice, each cell is one master pulse; for a 6-group voice in 6 against 4, each cell spans 2 master pulses). The editor is scoped to one voice at a time; newly added voices start atomic with every cell undivided. The cycle length, frame, and other voices stay unchanged.
 - **Per-lane controls** — Instrument select, volume, solo, and mute are colocated with each sequencer
 - **Master Beat reference strip** — 4/4 click track displayed alongside the polyrhythm beat scheme
 - **Gear visualization** — Grey 4/4 spokes, pink (A) and cyan (B) meter spokes, and magenta overlap where they land on the same tooth; colored dots mark active pulse positions
@@ -42,24 +42,23 @@ All sounds are synthesized in real-time:
 
 1. **Pick a polyrhythm** — Select Meter A and Meter B values (2–24)
 2. **Enable audio** — Press Enable Audio (required by browser autoplay policy)
-3. **Tap steps** — Click individual teeth in the Meter A / Meter B pulse lanes, or tap the grouping lanes in Rhythm Tracks
-4. **Add grouping voice lanes** — In Rhythm Tracks, click **+ Voice** to add a lane; each lane has its own Grouping dropdown to pick any equal division of the master cycle (scoped to that lane)
+3. **Tap steps** — Click steps in any voice lane in Rhythm Tracks. Each voice lane shows one box per group cell, with the underlying pulses visible as segments.
+4. **Add voices** — In Rhythm Tracks, click **+ Voice** to add a voice lane. A new voice inherits the active voice's Grouping, Phrase Length, and Offset by default; change its Grouping dropdown to pick any equal division of the master cycle for that voice independently.
 5. **Set the offset** — Each group box is split into its pulses; nudge **Offset** to start the grouping on a different pulse (e.g. the four distinct 3-against-4s)
-6. **Layer voices** — Click + Voice on the Master lane for layered master patterns; each grouping lane is a voice of its own
-7. **Extend phrases** — Set a grouping lane's Phrase Length (or the Master) to 2–8 cycles for longer repeating patterns
-8. **Choose sounds** — Each lane and voice has its own instrument select, volume, solo, and mute
-9. **Divide pulses or group cells** — In a Master voice's **▸** rail click **÷ Pulse** (cells are master pulses), or in a grouping lane's voice rail click **÷ Group** (cells are that lane's equal groups — e.g. 6 cells of 2 master pulses in 6 against 4). Click a cell in its lane row (or use the mini strip / ‹ ›) to open the editor: a popover beside the cell on desktop, a bottom sheet on phones. Choose ÷2–÷8 and tap sub-slots for that one voice (slot 0 is the cell onset; `+1/3`, `+2/3`, … are extra hits inside the cell). **All pulses/groups ÷N** applies the active division to every cell in the voice; **Clear cell** wipes the selected cell's subdivision and sub-hits (keeping its onset); **Clear all cells** wipes subdivisions and sub-hits across the whole voice while keeping onsets. **Copy cell** captures division, sub-hit pattern, and onset; **Paste** applies it to another cell or voice, and **Paste all** repeats it across every cell of the scoped voice (the clipboard is shared between master pulses and group cells for the session). Click another cell in the lane or another lane to switch scope; **Done** exits cell-picking mode. Group-cell detail repeats each grouping cycle and is stored per voice.
+6. **Layer voices** — Add as many voices as needed; each is its own track with its own pattern, instrument, and mix.
+7. **Extend phrases** — Set each voice's Phrase Length to 2–8 cycles for longer repeating patterns.
+8. **Choose sounds** — Each voice has its own instrument select, volume, solo, and mute.
+9. **Divide a group cell** — In a voice's **▸** rail click **÷ Group** (cells are that voice's equal groups — e.g. the 12-group pulse-grid voice has 12 pulse cells; a 6-group voice in 6 against 4 has 6 cells of 2 master pulses). Click a cell in its lane row (or use the mini strip / ‹ ›) to open the editor: a popover beside the cell on desktop, a bottom sheet on phones. Choose ÷2–÷8 and tap sub-slots for that one voice (slot 0 is the cell onset; `+1/3`, `+2/3`, … are extra hits inside the cell). **All groups ÷N** applies the active division to every cell in the voice; **Clear cell** wipes the selected cell's subdivision and sub-hits (keeping its onset); **Clear all cells** wipes subdivisions and sub-hits across the whole voice while keeping onsets. **Copy cell** captures division, sub-hit pattern, and onset; **Paste** applies it to another cell or voice, and **Paste all** repeats it across every cell of the scoped voice. Click another cell in the same or another voice lane to switch scope; **Done** exits cell-picking mode. Cell detail repeats each cycle and is stored per voice.
 10. **Save or Share** — Save stores rhythms locally; Share copies a URL encoding the full state
 
 ## Groupings & Offsets
 
-The **Polyrhythm Beat Scheme** defines the *frame*: Meter A and Meter B set the master cycle to `LCM(A, B)` pulses. **Rhythm Tracks** then sequences that frame as a dynamic list of **grouping lanes**.
+The **Polyrhythm Beat Scheme** defines the *frame*: Meter A and Meter B set the master cycle to `LCM(A, B)` pulses. **Rhythm Tracks** then sequences that frame as a flat list of **voice lanes**.
 
-Each grouping lane is one voice and one **equal division** of the master cycle. Pick a group count (any divisor of the frame) and the lane shows one box per group. The default two lanes are the groupings of the chosen polyrhythm, and **+ Voice** adds more — each lane keeps its own Grouping menu, phrase length, instrument, and controls, independent of the others.
+Each voice lane is one voice and one **equal division** of the master cycle. Pick a group count (any divisor of the frame) and the lane shows one box per group. The default voices are a pulse-grid voice (group count = `LCM(A, B)`, following the frame) and the linked A/B voices (e.g. 6 and 4 groups for 6 against 4). **+ Voice** adds another voice inheriting the active voice's grouping/timing by default — each voice keeps its own Grouping, phrase length, offset, instrument, and controls, independent of the others.
 
 Each box is split into its pulses. Groups are numbered in order within each master cycle, with each number on the highlighted pulse where that group starts. The **Offset** nudge (`← 2/4 →`) slides the numbered start by one pulse, wrapping within the group without changing its number.
-Grouping boxes omit the Master lane's beat/bar accents, keeping the pulse divisions and numbered starts visually distinct.
-Selected Rhythm Tracks steps use muted, slate-blended fills so the playhead stays distinct across themes; selection borders remain bright. The Master lane playhead uses thicker, lightened theme-colored edges to remain visible over selected steps.
+Voice boxes omit master beat/bar accents, keeping the pulse divisions and numbered starts visually distinct. Selected voice steps use muted, slate-blended fills so the playhead stays distinct across themes; selection borders remain bright.
 
 - **6 against 4** → frame of 12 pulses. The 6-group lane has 2 pulses per group, so each box splits into 2 segments; the 4-group lane splits into 3.
 - **3 against 4** → frame of 12 pulses. The 3-group lane has 4 pulses per group, giving **four distinct start positions** — the four "3-against-4s" (the grouping starting on pulse 1, 2, 3, or 4 of its group).
@@ -68,7 +67,7 @@ Offset is per lane, so different lanes can sit at different phases. A grouping o
 
 ## Share Links & Versioning
 
-Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v9). v9 stores optional cell detail per master voice and per grouping-lane voice (`pd` subdivision counts and `sm` sub-hit masks); v7's shared grid migrates by copying it into each of its master voices, and older saves load with undivided cells. Saved rhythms use the same format in localStorage.
+Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix. Each payload carries a version number with automatic migration on load (v0 → v10). v10 stores every sequenced voice as a voice-lane entry (`p.gl`, one voice per lane; `lk:"P"` marks the pulse-grid voice, `lk:"A"/"B"` the meter voices). Old fixed Master voices (`p.m`) migrate into a linked P voice lane; legacy multi-voice lanes split into one voice per lane. Voices may carry `pd` subdivision counts and `sm` sub-hit masks; older saves load with undivided cells. Saved rhythms use the same format in localStorage.
 
 ## Technical Notes
 
@@ -78,7 +77,7 @@ Share payloads are compressed (DEFLATE) and Base64URL-encoded with a `z:` prefix
 - **Shared synthesis data** — `instrument-data.js` is the single source of truth; both the app and tuner pages import from it
 - **Per-tooth scheduling** — Each tooth in a wheel lane is independently scheduled, selected, and visualized
 - **Grouping scheduling** — Grouping lanes fire on group onsets (`stepIndex ≡ phase mod groupSize`), so any group count — including a single group — fires once per cycle; the playhead derives its active step from the same helper
-- **Pulse-detail scheduling** — A master pulse `p` divided by `d` places sub-hit `k` at `(p + k/d)` pulses; the scheduler offsets sub-hits from the pulse's `hitTime`, and rendering/projection read the same fractional position
+- **Cell-detail scheduling** — A cell `c` divided by `d` places sub-hit `k` at `(c + k/d)` cells from the cycle start (one master pulse for the pulse-grid voice, or one group cell for other voices); the scheduler offsets sub-hits from the cell onset, and rendering/projection read the same fractional position
 
 ## Running Locally
 
@@ -88,7 +87,7 @@ python3 -m http.server 8080
 ```
 
 On phones, the arrow disclosure opens each lane's controls in a scrollable
-panel; **Done** closes it. The shared Rhythm Tracks controls and Master Beat
+panel; **Done** closes it. The Master Beat
 use the same panels, while Meter A and B remain visible. Pattern and timing
 controls remain available together. Wider screens retain the inline controls.
 
