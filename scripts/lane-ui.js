@@ -728,6 +728,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         removeBtn.setAttribute('aria-label', removeBtn.title);
         const deleteControls = document.createElement('div');
         deleteControls.className = 'head-mix-controls';
+        if (lane._reorderControls) deleteControls.appendChild(lane._reorderControls);
         deleteControls.appendChild(removeBtn);
         identityGroup.appendChild(deleteControls);
     }

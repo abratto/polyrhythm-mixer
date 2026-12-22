@@ -327,6 +327,65 @@ async function run() {
         assert(initial.grouping.length === 3 && initial.grouping[0].g === '12' && initial.grouping[1].g === '6' && initial.grouping[2].g === '4',
             'Voices should default to a pulse-grid voice plus the 6 and 4 meter voices.', initial.grouping);
 
+        // --- Voice row reordering (up/down arrows) ---
+        const reorderRows = async () => page.evaluate(() => Array.from(
+            document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')
+        ).map(row => ({
+            id: row.dataset.groupingId,
+            label: row.querySelector('.voice-label')?.textContent?.trim() ?? null,
+            instrument: row.querySelector('.voice-instrument-select')?.value ?? null,
+            grouping: row.querySelector('.grouping-count-select')?.value ?? null,
+            active: Array.from(row.querySelectorAll('.voice-steps .step-btn'))
+                .map((btn, i) => btn.classList.contains('active') ? i : null)
+                .filter(i => i !== null),
+            upDisabled: row.querySelector('.voice-reorder-up')?.disabled ?? null,
+            downDisabled: row.querySelector('.voice-reorder-down')?.disabled ?? null
+        })));
+        const compactRows = rows => rows.map(({ label, instrument, grouping, active, upDisabled, downDisabled }) =>
+            ({ label, instrument, grouping, active, upDisabled, downDisabled }));
+        await setSelect('#groupingLanesContainer .grouping-lane-row:nth-child(2) .voice-instrument-select', 'snare');
+        const reorderBefore = compactRows(await reorderRows());
+        assert(same(reorderBefore.map(row => row.grouping), ['12', '6', '4']) &&
+            same(reorderBefore.map(row => row.instrument), ['clap', 'snare', 'shaker']) &&
+            reorderBefore[0].upDisabled && !reorderBefore[0].downDisabled &&
+            reorderBefore[1].upDisabled === false && reorderBefore[1].downDisabled === false &&
+            !reorderBefore[2].upDisabled && reorderBefore[2].downDisabled,
+            'Initial voice rows should expose up/down arrow controls with boundary buttons disabled.', reorderBefore);
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(1) .voice-reorder-down').click();
+        const reorderMoved = compactRows(await reorderRows());
+        assert(same(reorderMoved.map(row => row.grouping), ['6', '12', '4']) &&
+            same(reorderMoved.map(row => row.instrument), ['snare', 'clap', 'shaker']) &&
+            same(reorderMoved.map(row => row.active), [[0, 1, 2, 3, 4, 5], [0], [0, 1, 2, 3]]) &&
+            same(reorderMoved.map(row => row.label), ['Voice 1', 'Voice 2', 'Voice 3']) &&
+            reorderMoved[0].upDisabled && !reorderMoved[0].downDisabled && reorderMoved[2].downDisabled &&
+            await page.evaluate(() => document.activeElement?.classList.contains('voice-reorder-down') &&
+                document.activeElement.closest('.grouping-lane-row')?.dataset.groupingId === '0'),
+            'Moving a voice down should reorder only its row while preserving pattern, grouping, instrument, labels, and focus.', reorderMoved);
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .voice-reorder-up').click();
+        const reorderRestored = compactRows(await reorderRows());
+        assert(same(reorderRestored.map(row => row.grouping), ['12', '6', '4']) &&
+            same(reorderRestored.map(row => row.instrument), ['clap', 'snare', 'shaker']),
+            'Moving a voice back up should restore row order without altering lane data.', reorderRestored);
+
+        // Share/restore should preserve the visual row order.
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(3) .voice-reorder-up').click();
+        const reorderedShareState = compactRows(await reorderRows());
+        await page.locator('#shareBtn').click();
+        await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
+        const reorderedShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
+        await page.goto(reorderedShareUrl, { waitUntil: 'networkidle' });
+        await waitForApp();
+        const sharedOrder = compactRows(await reorderRows());
+        assert(same(sharedOrder, reorderedShareState) &&
+            same(sharedOrder.map(row => row.grouping), ['12', '4', '6']) &&
+            same(sharedOrder.map(row => row.instrument), ['clap', 'shaker', 'snare']),
+            'Shared and restored rhythms should keep the reordered voice rows and their data.', { reorderedShareState, sharedOrder });
+        await page.locator('#resetBtn').click();
+        await page.waitForFunction(() => Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-count-select'))
+            .map(select => select.value).join(',') === '12,6,4');
+        assert(same(compactRows(await reorderRows()).map(row => row.instrument), ['clap', 'shaker', 'shaker']),
+            'Reset Mixer should restore the default voice order and instruments.', await reorderRows());
+
         const groupingRow = '#groupingLanesContainer .grouping-lane-row:nth-child(2)';
         const assertGroupNumbers = async (count, phase) => {
             const size = 12 / count;
@@ -1343,10 +1402,11 @@ async function run() {
                     return { railWidth: rail.width, railRight: rail.right, gridLeft: grid.left, top: grid.top, bottom: grid.bottom,
                         selectWidth: select.width, aligned: Math.abs(rail.top - grid.top) < 1 };
                 }));
+            const expectedCollapsedRail = width >= 820 ? 276 : 232;
             assert(inlineLanes.every((lane, index) => lane.aligned && lane.selectWidth >= 130 && lane.selectWidth <= 141 &&
-                Math.abs(lane.railWidth - 232) < 1 &&
+                Math.abs(lane.railWidth - expectedCollapsedRail) < 1 &&
                 lane.railRight <= lane.gridLeft && (index === 0 || lane.top - inlineLanes[index - 1].bottom <= 6)),
-                'Wider screens should reclaim 100px from the header and retain tightly stacked step grids.', { width, inlineLanes });
+                'Wider screens should keep tightly stacked step grids with room for the reorder arrows.', { width, expectedCollapsedRail, inlineLanes });
         }
 
         for (const width of [721, 768, 859, 860, 900, 949, 950, 1024, 1260, 1279, 1280, 1369, 1370, 1399, 1400, 1440, 1600, 1920]) {
@@ -1443,7 +1503,7 @@ async function run() {
                     };
                 });
                 assert(!expandedLayout.overflow && !expandedLayout.clippedControls && expandedLayout.volumeWidth >= 140 &&
-                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1600 : 1370) ? 140 : 50),
+                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1640 : 1370) ? 140 : 50),
                     'Expanded controls should fit their rail and responsive height budget.', { width, index, expandedLayout });
                 assert(!expandedLayout.unnecessaryWrap,
                     'A control cluster should only wrap when it cannot fit on the preceding row.',
@@ -1473,8 +1533,8 @@ async function run() {
                         'Master voice controls should occupy at most two compact rows at tablet widths.',
                         { width, index, expandedLayout });
                 }
-                // Full-word Solo/Mute/Clear labels plus the Divide entry push the grouping rail's single-row fit to 1600px.
-                if (expandedLayout.grouping && width >= 600 && width < 1600) {
+                // Full-word Solo/Mute/Clear labels plus Divide and reorder arrows push the grouping rail's single-row fit to 1640px.
+                if (expandedLayout.grouping && width >= 600 && width < 1640) {
                     assert(expandedLayout.rowCenters.length <= (width >= 950 ? 2 : width >= 721 ? 3 : 4) &&
                         !expandedLayout.clippedLabels &&
                         expandedLayout.height <= (width >= 950 ? 95 : width >= 721 ? 130 : 260),

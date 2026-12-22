@@ -344,6 +344,31 @@ function buildLaneRow(lane, state) {
     lane._groupControls = groupControls;
     lane._mountGroupControls = (mount) => { mount.appendChild(groupControls); };
 
+    // Row reorder controls (up/down) live in the always-visible header mix
+    // controls, so they remain usable whether the rail is collapsed or open.
+    const reorderControls = document.createElement('div');
+    reorderControls.className = 'voice-reorder-controls';
+    reorderControls.setAttribute('role', 'group');
+    reorderControls.setAttribute('aria-label', 'Reorder voice');
+    const moveUpBtn = document.createElement('button');
+    moveUpBtn.type = 'button';
+    moveUpBtn.className = 'voice-reorder-btn voice-reorder-up';
+    moveUpBtn.textContent = '\u2191';
+    moveUpBtn.title = 'Move voice up';
+    moveUpBtn.setAttribute('aria-label', 'Move voice up');
+    moveUpBtn.addEventListener('click', () => moveGroupingLane(lane, -1));
+    const moveDownBtn = document.createElement('button');
+    moveDownBtn.type = 'button';
+    moveDownBtn.className = 'voice-reorder-btn voice-reorder-down';
+    moveDownBtn.textContent = '\u2193';
+    moveDownBtn.title = 'Move voice down';
+    moveDownBtn.setAttribute('aria-label', 'Move voice down');
+    moveDownBtn.addEventListener('click', () => moveGroupingLane(lane, 1));
+    reorderControls.append(moveUpBtn, moveDownBtn);
+    lane._reorderControls = reorderControls;
+    lane._reorderUpButton = moveUpBtn;
+    lane._reorderDownButton = moveDownBtn;
+
     const viewActions = document.createElement('div');
     viewActions.className = 'lane-view-actions';
     const infoBtn = document.createElement('button');
@@ -437,6 +462,11 @@ function renderLaneRow(lane, index) {
         container.appendChild(row);
     }
     buildLane(lane, state);
+    refreshLaneRowLabels(lane, index, _deps.lanes.grouping.length);
+}
+
+/** Refreshes a lane row's positional voice labels and reorder button states. */
+function refreshLaneRowLabels(lane, index, total) {
     // Label each lane's (single) voice by lane number so the list reads
     // "Voice 1, Voice 2, …" across lanes rather than "Voice 1" in every lane.
     const firstLabel = lane.container.querySelector('.voice-row .voice-label');
@@ -464,6 +494,58 @@ function renderLaneRow(lane, index) {
             remove.setAttribute('aria-label', remove.title);
         }
     }
+    const voiceName = `Voice ${index + 1}`;
+    const up = lane._reorderUpButton;
+    if (up) {
+        up.disabled = index <= 0;
+        up.title = `Move ${voiceName} up`;
+        up.setAttribute('aria-label', up.title);
+    }
+    const down = lane._reorderDownButton;
+    if (down) {
+        down.disabled = index >= total - 1;
+        down.title = `Move ${voiceName} down`;
+        down.setAttribute('aria-label', down.title);
+    }
+}
+
+/** Moves a grouping lane one row up or down without touching its pattern,
+ * timing, channel, or state keys. DOM rows are reordered in place so focus,
+ * open editors, and scroll position stay intact. */
+export function moveGroupingLane(laneOrId, direction) {
+    if (!_deps) return false;
+    const { lanes, channels, container } = _deps;
+    const list = lanes.grouping;
+    const from = typeof laneOrId === 'number'
+        ? list.findIndex(lane => lane.id === laneOrId)
+        : list.indexOf(laneOrId);
+    if (from < 0) return false;
+    const step = direction < 0 ? -1 : 1;
+    const to = from + step;
+    if (to < 0 || to >= list.length) return false;
+    const [lane] = list.splice(from, 1);
+    list.splice(to, 0, lane);
+    const active = document.activeElement;
+    const restoreActive = active instanceof HTMLElement && container.contains(active) ? active : null;
+    const addBtn = Array.from(container.children)
+        .find(child => child.classList?.contains('add-voice-btn')) || null;
+    list.forEach((item, index) => {
+        if (item.rootEl) {
+            if (addBtn && addBtn.parentElement === container) container.insertBefore(item.rootEl, addBtn);
+            else container.appendChild(item.rootEl);
+            refreshLaneRowLabels(item, index, list.length);
+        }
+    });
+    channels.groupingVoices = list.flatMap(l => l.voiceChannels);
+    if (typeof _deps.onChange === 'function') _deps.onChange();
+    if (restoreActive?.isConnected) {
+        if (!restoreActive.disabled) restoreActive.focus({ preventScroll: true });
+        else {
+            const fallback = restoreActive.closest('.grouping-lane-row')?.querySelector('.voice-reorder-btn:not(:disabled)');
+            fallback?.focus({ preventScroll: true });
+        }
+    }
+    return true;
 }
 
 /** Rebuilds only the given lane (keeps the other lanes' DOM untouched). */
