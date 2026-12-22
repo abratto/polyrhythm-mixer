@@ -386,6 +386,62 @@ async function run() {
         assert(same(compactRows(await reorderRows()).map(row => row.instrument), ['clap', 'shaker', 'shaker']),
             'Reset Mixer should restore the default voice order and instruments.', await reorderRows());
 
+        // --- Cell-detail editor scroll stability on short viewports ---
+        // Rebuilding the lane/editor must not let the browser clamp page scroll
+        // upward, hiding the controls the user just scrolled into view.
+        const defaultViewport = page.viewportSize();
+        await page.setViewportSize({ width: 1280, height: 600 });
+        const scrollDetailRow = '#groupingLanesContainer .grouping-lane-row:nth-child(2)';
+        await page.locator(`${scrollDetailRow} .rail-toggle-btn`).first().click();
+        await setSelect(`${scrollDetailRow} .grouping-cycles-select`, 2);
+        await page.locator(`${scrollDetailRow} .pulse-detail-toggle-btn`).click();
+        await page.waitForSelector('.pulse-editor-panel');
+        const scrollEditorToBottom = async () => {
+            await page.evaluate(() => {
+                const panel = document.querySelector('.pulse-editor-panel');
+                if (!panel) return;
+                const rect = panel.getBoundingClientRect();
+                window.scrollBy(0, rect.bottom - innerHeight + 16);
+            });
+            await page.waitForTimeout(80);
+        };
+        const editorViewportState = async () => page.evaluate(() => {
+            const panel = document.querySelector('.pulse-editor-panel');
+            const rect = panel?.getBoundingClientRect();
+            return {
+                scrollY,
+                division: panel?.dataset.division ?? null,
+                cycle: panel?.dataset.cycle ?? null,
+                panelTop: rect ? Math.round(rect.top) : null,
+                panelBottom: rect ? Math.round(rect.bottom) : null,
+                viewportHeight: innerHeight
+            };
+        });
+        await scrollEditorToBottom();
+        const beforeDivisionScroll = await editorViewportState();
+        assert(beforeDivisionScroll.scrollY > 0 &&
+            beforeDivisionScroll.panelBottom <= beforeDivisionScroll.viewportHeight,
+            'The short-viewport test should scroll the full cell-detail editor into view.', beforeDivisionScroll);
+        await page.locator(`${scrollDetailRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
+        await page.waitForTimeout(120);
+        const afterDivisionScroll = await editorViewportState();
+        assert(afterDivisionScroll.division === '2' &&
+            Math.abs(afterDivisionScroll.scrollY - beforeDivisionScroll.scrollY) <= 1 &&
+            afterDivisionScroll.panelBottom <= afterDivisionScroll.viewportHeight,
+            'Selecting a division should keep the scrolled cell-detail controls in view without jumping.', { beforeDivisionScroll, afterDivisionScroll });
+        await page.locator(`${scrollDetailRow} .cycle-nav-btn[title="Next cycle"]`)
+            .evaluate(button => button.click());
+        await page.waitForTimeout(120);
+        const afterCycleScroll = await editorViewportState();
+        assert(afterCycleScroll.cycle === '1' &&
+            Math.abs(afterCycleScroll.scrollY - beforeDivisionScroll.scrollY) <= 1 &&
+            afterCycleScroll.panelBottom <= afterCycleScroll.viewportHeight,
+            'Advancing to the next phrase cycle should keep the scrolled cell-detail controls in view.', { beforeDivisionScroll, afterCycleScroll });
+        await page.locator('#resetBtn').click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.setViewportSize(defaultViewport);
+        await page.waitForTimeout(100);
+
         const groupingRow = '#groupingLanesContainer .grouping-lane-row:nth-child(2)';
         const assertGroupNumbers = async (count, phase) => {
             const size = 12 / count;

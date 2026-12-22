@@ -1791,9 +1791,15 @@ function refreshPulseDetailStates(lane, state) {
     const panel = lane.container?.querySelector('.pulse-editor-panel');
     if (!panel) return;
     if (Number(panel.dataset.cycle) !== cycle) {
+        const pageScroll = typeof window !== 'undefined'
+            ? { x: window.scrollX, y: window.scrollY }
+            : null;
         const fresh = buildPulseEditor(lane, state);
-        panel.replaceWith(fresh);
         positionPulseEditor(fresh, lane);
+        panel.replaceWith(fresh);
+        if (pageScroll && (window.scrollX !== pageScroll.x || window.scrollY !== pageScroll.y)) {
+            window.scrollTo(pageScroll.x, pageScroll.y);
+        }
         return;
     }
     const pulse = Number(panel.dataset.pulseIndex) || 0;
@@ -1858,6 +1864,9 @@ export function updatePulseDetailPlayback(state, lanes, tickPosition = 0) {
 /** Builds all voice rows for a multi-voice lane. */
 function buildMultiVoiceLane(lane, state) {
     if (state) lane._state = state;
+    const pageScroll = typeof window !== 'undefined'
+        ? { x: window.scrollX, y: window.scrollY }
+        : null;
     const activeSelect = document.activeElement;
     const activeSelectId = (activeSelect && activeSelect.tagName === 'SELECT' && lane.container.contains(activeSelect)) ? activeSelect.id : null;
     unobserveGroupingWraps(lane.container);
@@ -1911,8 +1920,10 @@ function buildMultiVoiceLane(lane, state) {
         syncPulseDetailToggleForLane(lane);
         if (isActiveTarget) {
             const editor = buildPulseEditor(lane, state);
-            lane.container.appendChild(editor);
+            // Position before insertion so an unpositioned absolute panel
+            // cannot briefly collapse the document height and clamp page scroll.
             positionPulseEditor(editor, lane);
+            lane.container.appendChild(editor);
         }
     }
 
@@ -1941,6 +1952,14 @@ function buildMultiVoiceLane(lane, state) {
     lane._cue = cue;
 
     applyLaneMixState(lane);
+
+    // Rebuilding the lane clears its (absolutely positioned) cell editor,
+    // which can shrink the document transiently and make the browser clamp
+    // page scroll. Restore the user's scroll position once the full layout is
+    // back in place so widgets never jump away while editing.
+    if (pageScroll && (window.scrollX !== pageScroll.x || window.scrollY !== pageScroll.y)) {
+        window.scrollTo(pageScroll.x, pageScroll.y);
+    }
 
     if (activeSelectId) {
         requestAnimationFrame(() => {
