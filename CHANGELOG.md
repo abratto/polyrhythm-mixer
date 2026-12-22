@@ -1,4 +1,15 @@
 # Changelog
+## v1.40.0 — 2026-12-21
+
+### Added
+- **Voice row reordering.** Each grouping voice row now has **↑** / **↓** buttons beside its delete control to move the row up or down. Reordering is purely visual: grouping, phrase length, offset, pattern, per-cycle cell detail, instrument, mix, projection, and pinned cycle stay with the lane. Voice labels renumber, focus follows the moved row, boundary arrows disable, and saved/shared rhythms keep the display order.
+
+### Fixed
+- **Cell-detail editor scroll stability.** On short viewports, scrolling the Divide editor into view, selecting a division, or advancing to another phrase cycle no longer jumps the page or hides the editor. Replacement panels are positioned before insertion and page scroll is preserved across rebuilds.
+
+### Changed
+- **Voice row headers.** Compact and expanded row controls were adjusted to accommodate the reorder arrows without clipping or unnecessary wrapping.
+
 ## v1.39.1 — 2026-12-21
 
 ### Fixed
