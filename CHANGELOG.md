@@ -1,4 +1,16 @@
 # Changelog
+## v1.40.1 — 2026-12-23
+
+### Fixed
+- **Audio-node cleanup during live playback.** Live-synthesized instruments now track and disconnect every oscillator, noise source, gain, filter, and shared bus when their final source ends, preventing connected audio graphs from accumulating in dense Handclap and noise patterns.
+- **Grouping observer cleanup.** Old lane wrappers are explicitly unobserved before targeted row swaps and full list rebuilds instead of relying only on detached-target callbacks.
+- **Pre-render cache housekeeping.** Finished/failed pre-render variants leave the pending set, and rendered buffers are capped at 48 variants.
+- **Dense full-pattern timeline rendering.** Duplicate markers collapse into per-row horizontal pixel buckets, bounding draw work for large LCM phrase lengths, many voices, and dense subdivisions.
+- **Canvas memory after voice removal.** Canvas height shrinks back to the required size when voices are removed instead of retaining the maximum height.
+
+### Added
+- **Instrument cleanup regression coverage.** `npm test` now exercises every installed instrument through `triggerInstrument()` and verifies all nodes disconnect after their sources end.
+
 ## v1.40.0 — 2026-12-21
 
 ### Added
