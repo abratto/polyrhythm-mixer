@@ -7,5 +7,5 @@ export {
     wireLaneClearButtons, wireLaneInfoButtons, markCurrentButtons,
     addVoice, removeVoice, updateVoiceInstrumentLabels,
     applyMixVisuals, addLaneEditControls, setMixChannels, wireLaneMixButtons,
-    updateVoiceStepsForCycle, updatePulseDetailPlayback
+    updateVoiceStepsForCycle, updatePulseDetailPlayback, unobserveGroupingWraps
 } from './lane-ui.js';

@@ -1844,6 +1844,20 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
     masterRows.forEach(drawAxis);
     groupingRows.forEach(({ rows }) => rows.forEach(drawAxis));
 
+    // At dense phrase lengths (many voices × subdivisions × cycles) the full
+    // pattern can request hundreds of thousands of markers at sub-pixel
+    // spacing. Collapse duplicate markers per horizontal pixel bucket per row
+    // so drawing stays bounded by timeline width while remaining visually exact.
+    const markerBucketCount = Math.max(1, Math.ceil(width) + 1);
+    const bucketScale = markerBucketCount / totalSteps;
+    const claimMarkerBucket = (buckets, pos) => {
+        const normalized = ((pos % totalSteps) + totalSteps) % totalSteps;
+        const bucket = Math.min(markerBucketCount - 1, Math.max(0, Math.floor(normalized * bucketScale)));
+        if (buckets[bucket]) return -1;
+        buckets[bucket] = 1;
+        return normalized;
+    };
+
     // Adaptive cycle label spacing
     let labelEvery = 1;
     if (totalCycles > 6) labelEvery = 2;
@@ -1874,10 +1888,13 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
     const masterRepeatSteps = state.masterPhraseSteps;
     lanes.master.voices.forEach((voice, vi) => {
         const rowY = masterRows[vi];
+        const onsetBuckets = new Uint8Array(markerBucketCount);
+        const subBuckets = new Uint8Array(markerBucketCount);
         voice.selected.forEach((on, i) => {
             if (!on) return;
             for (let pos = i; pos < totalSteps; pos += masterRepeatSteps) {
-                drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ff9100', 'dot', 4);
+                const normalized = claimMarkerBucket(onsetBuckets, pos);
+                if (normalized >= 0) drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, '#ff9100', 'dot', 4);
             }
         });
         // Cell-detail sub-hits repeat with the master phrase.
@@ -1891,7 +1908,8 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                     if (!hasSubHit(mask, k)) continue;
                     const base = step + k / division;
                     for (let pos = base; pos < totalSteps; pos += masterRepeatSteps) {
-                        drawTimelineMarker(ctx, startX + pos * pixelPerStep, rowY, '#ffb866', 'dot', 2.5);
+                        const normalized = claimMarkerBucket(subBuckets, pos);
+                        if (normalized >= 0) drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, '#ffb866', 'dot', 2.5);
                     }
                 }
             }
@@ -1906,12 +1924,13 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
         lane.voices.forEach((voice, vi) => {
             const rowY = rows[vi];
             const phase = lane.phase || 0;
+            const onsetBuckets = new Uint8Array(markerBucketCount);
+            const subBuckets = new Uint8Array(markerBucketCount);
             voice.selected.forEach((on, i) => {
                 if (!on) return;
                 for (let base = i * groupSize; base < totalSteps + groupSize; base += repeatSteps) {
-                    const pos = base + phase;
-                    const normalized = ((pos % totalSteps) + totalSteps) % totalSteps;
-                    drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 4);
+                    const normalized = claimMarkerBucket(onsetBuckets, base + phase);
+                    if (normalized >= 0) drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 4);
                 }
             });
             // Cell-detail sub-hits are stored per phrase cell and repeat with
@@ -1926,8 +1945,8 @@ function drawFullPatternTimeline(ctx, state, lanes, startX, yTop, width, include
                         if (!hasSubHit(mask, k)) continue;
                         const base = i * groupSize + phase + (k / division) * groupSize;
                         for (let pos = base; pos < totalSteps + repeatSteps; pos += repeatSteps) {
-                            const normalized = ((pos % totalSteps) + totalSteps) % totalSteps;
-                            drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 2.5);
+                            const normalized = claimMarkerBucket(subBuckets, pos);
+                            if (normalized >= 0) drawTimelineMarker(ctx, startX + normalized * pixelPerStep, rowY, color, 'dot', 2.5);
                         }
                     }
                 }
@@ -2044,8 +2063,10 @@ export function startAnimation({ canvas, ctx, ui, state, lanes, channels, markCu
         // The timeline Y pushes down when there are many master voices, so the
         // full pattern timeline grows down from timelineY + 55 + its own rows.
         const approxTimelineBottom = Math.max(395, 205 + 145 + 10 + (lanes.master.voices.length - 1) * 10) + 55 + 58 + totalVoices * 18;
-        if (canvas.height < approxTimelineBottom) {
-            canvas.height = approxTimelineBottom;
+        const desiredCanvasHeight = Math.max(580, Math.ceil(approxTimelineBottom));
+        if (canvas.height !== desiredCanvasHeight) {
+            canvas.height = desiredCanvasHeight;
+            _frameNo = 0; // force static-layer signature refresh this frame
         }
 
         // Audio is handled by its own scheduler, so cap expensive visual states

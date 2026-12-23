@@ -12,14 +12,83 @@ import { instrumentData, applyTunerOverrides, TUNER_OVERRIDES_KEY } from './inst
 // envelopes ramp to this floor instead — effectively silent.
 const MIN_GAIN = 0.001;
 
-function acquireOsc(state) { return poolAcquireOsc(state.audioCtx); }
+function acquireOsc(state) { return trackLiveSource(poolAcquireOsc(state.audioCtx)); }
 
-function registerCleanup(osc, ...nodes) {
-    const prev = osc.onended;
-    osc.onended = () => {
-        if (prev) prev.call(osc);
-        nodes.forEach(n => n.disconnect());
+// ── Live-synthesis node cleanup ────────────────────────────────────────
+// Every live hit creates transient oscillators, noise sources, gains, and
+// filters. A per-hit cleanup scope records all of them and disconnects every
+// node once the last source in the hit ends, so no connected graph accumulates
+// during long dense playback. Offline prerenders run without a scope.
+let _hitCleanupScope = null;
+
+function trackLiveNode(node) {
+    if (_hitCleanupScope && node) _hitCleanupScope.nodes.add(node);
+    return node;
+}
+
+function finishHitCleanup(scope) {
+    if (!scope || scope.finished) return;
+    scope.finished = true;
+    for (const node of scope.nodes) {
+        try { node.disconnect(); } catch (err) { /* already disconnected */ }
+    }
+    scope.nodes.clear();
+}
+
+function attachEndedOnce(source, callback) {
+    if (!source) return;
+    if (typeof source.addEventListener === 'function') {
+        source.addEventListener('ended', callback, { once: true });
+        return;
+    }
+    const prev = source.onended;
+    source.onended = function (...args) {
+        try { if (prev) prev.apply(this, args); }
+        finally { callback(); }
     };
+}
+
+function trackLiveSource(source) {
+    if (!_hitCleanupScope || !source) return source;
+    const scope = _hitCleanupScope;
+    scope.nodes.add(source);
+    scope.remaining++;
+    let finished = false;
+    attachEndedOnce(source, () => {
+        if (finished || scope.finished) return;
+        finished = true;
+        scope.remaining--;
+        if (scope.remaining <= 0) finishHitCleanup(scope);
+    });
+    return source;
+}
+
+function runLiveSynthesis(state, fn, now, vol, channelName) {
+    const scope = { remaining: 0, nodes: new Set(), finished: false };
+    const prev = _hitCleanupScope;
+    _hitCleanupScope = scope;
+    let ok = false;
+    try {
+        fn(state, now, vol, channelName);
+        ok = true;
+    } finally {
+        _hitCleanupScope = prev;
+        if (!ok || scope.remaining === 0) finishHitCleanup(scope);
+    }
+}
+
+function registerCleanup(source, ...nodes) {
+    if (!source) return;
+    let done = false;
+    const cleanup = () => {
+        if (done) return;
+        done = true;
+        for (const node of new Set(nodes)) {
+            if (!node) continue;
+            try { node.disconnect(); } catch (err) { /* already disconnected */ }
+        }
+    };
+    attachEndedOnce(source, cleanup);
 }
 
 /**
@@ -132,7 +201,7 @@ function acquireNoiseSource(state) {
     const newSource = ctx.createBufferSource();
     newSource.buffer = buffer;
     newSource.onended = () => newSource.disconnect();
-    return newSource;
+    return trackLiveSource(newSource);
 }
 
 /** Picks a random read offset (seconds) into the 1 s noise buffer, leaving room
@@ -174,7 +243,7 @@ function playSnare(state, now, vol) {
 
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'highpass';
     filter.frequency.setValueAtTime(1200, now);
     const noiseGain = acquireGain(state);
@@ -182,6 +251,8 @@ function playSnare(state, now, vol) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + 0.17);
+    registerCleanup(noise, filter, noiseGain);
 }
 
 /** Closed hi-hat: short bandpass noise burst at 7.5 kHz. */
@@ -189,7 +260,7 @@ function playClosedHiHat(state, now, vol) {
     const p = readParams('cl_hihat');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -199,7 +270,7 @@ function playClosedHiHat(state, now, vol) {
     noise.connect(filter); filter.connect(gain); gain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.decay + 0.02);
-    registerCleanup(filter, gain);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Open hi-hat: longer bandpass noise burst at 7.5 kHz. */
@@ -207,7 +278,7 @@ function playOpenHiHat(state, now, vol) {
     const p = readParams('op_hihat');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -217,7 +288,7 @@ function playOpenHiHat(state, now, vol) {
     noise.connect(filter); filter.connect(gain); gain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.decay + 0.02);
-    registerCleanup(filter, gain);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Shaker: bandpass noise with a quick attack envelope to simulate bead movement. */
@@ -225,7 +296,7 @@ function playShaker(state, now, vol) {
     const p = readParams('shaker');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -236,7 +307,7 @@ function playShaker(state, now, vol) {
     noise.connect(filter); filter.connect(gain); gain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.decay + 0.02);
-    registerCleanup(filter, gain);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Tom: sine oscillator with pitch sweep, frequency varies by channel (A vs B). */
@@ -283,7 +354,7 @@ function playClap(state, now, vol) {
         const decay = p.burstDecay * (1 + (Math.random() - 0.5) * 0.2);
         const noise = acquireNoiseSource(state);
         if (!noise) return;
-        const filter = state.audioCtx.createBiquadFilter();
+        const filter = acquireFilter(state);
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(freq, t);
         filter.Q.setValueAtTime(p.burstQ, t);
@@ -295,14 +366,14 @@ function playClap(state, now, vol) {
         noise.connect(filter); filter.connect(g); g.connect(dest);
         noise.start(t, randomNoiseOffset(state, decay + 0.02));
         noise.stop(t + decay + 0.02);
-        registerCleanup(filter, g);
+        registerCleanup(noise, filter, g);
     }
 
     // 2. Cup resonance — the hollow "pop" of the cupped palms.
     if (p.cupVol > 0) {
         const cupNoise = acquireNoiseSource(state);
         if (cupNoise) {
-            const cupFilter = state.audioCtx.createBiquadFilter();
+            const cupFilter = acquireFilter(state);
             cupFilter.type = 'bandpass';
             cupFilter.frequency.setValueAtTime(p.cupFreq * (1 + (Math.random() - 0.5) * 0.1), now);
             cupFilter.Q.setValueAtTime(p.cupQ, now);
@@ -313,7 +384,7 @@ function playClap(state, now, vol) {
             cupNoise.connect(cupFilter); cupFilter.connect(cg); cg.connect(dest);
             cupNoise.start(now, randomNoiseOffset(state, p.cupDecay + 0.02));
             cupNoise.stop(now + p.cupDecay + 0.02);
-            registerCleanup(cupFilter, cg);
+            registerCleanup(cupNoise, cupFilter, cg);
         }
     }
 
@@ -334,7 +405,7 @@ function playClap(state, now, vol) {
     if (p.tailVol > 0) {
         const tailNoise = acquireNoiseSource(state);
         if (tailNoise) {
-            const tailFilter = state.audioCtx.createBiquadFilter();
+            const tailFilter = acquireFilter(state);
             tailFilter.type = 'bandpass';
             tailFilter.frequency.setValueAtTime(p.tailFreq, now);
             tailFilter.Q.setValueAtTime(p.tailQ, now);
@@ -345,7 +416,7 @@ function playClap(state, now, vol) {
             tailNoise.connect(tailFilter); tailFilter.connect(tg); tg.connect(dest);
             tailNoise.start(now, randomNoiseOffset(state, p.tailDecay + 0.02));
             tailNoise.stop(now + p.tailDecay + 0.02);
-            registerCleanup(tailFilter, tg);
+            registerCleanup(tailNoise, tailFilter, tg);
         }
     }
 }
@@ -413,7 +484,7 @@ function playCowbell(state, now, vol) {
     const osc1 = acquireOsc(state);
     const osc2 = acquireOsc(state);
     const gain = acquireGain(state);
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     osc1.type = 'square';
     osc2.type = 'square';
     osc1.frequency.setValueAtTime(p.freq1, now);
@@ -492,7 +563,7 @@ function playPalitos(state, now, vol) {
     // 3. Stick impact transient (high-Q bandpass noise).
     const noise = acquireNoiseSource(state);
     if (noise && p.slapVol > 0) {
-        const noiseFilter = state.audioCtx.createBiquadFilter();
+        const noiseFilter = acquireFilter(state);
         noiseFilter.type = 'bandpass';
         noiseFilter.frequency.setValueAtTime(p.slapFreq, now);
         noiseFilter.Q.setValueAtTime(p.slapQ, now);
@@ -502,7 +573,7 @@ function playPalitos(state, now, vol) {
         noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
         noise.stop(now + p.slapDecay + 0.02);
-        registerCleanup(noiseFilter, noiseGain);
+        registerCleanup(noise, noiseFilter, noiseGain);
     }
 
     masterGain.gain.exponentialRampToValueAtTime(MIN_GAIN, now + Math.max(p.bodyDecay, p.overDecay1) + 0.05);
@@ -513,7 +584,7 @@ function playTambourine(state, now, vol) {
     const p = readParams('tambourine');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const noiseFilter = state.audioCtx.createBiquadFilter();
+    const noiseFilter = acquireFilter(state);
     noiseFilter.type = 'bandpass';
     noiseFilter.frequency.setValueAtTime(p.noiseFreq, now);
     noiseFilter.Q.setValueAtTime(p.noiseQ, now);
@@ -523,7 +594,7 @@ function playTambourine(state, now, vol) {
     noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.noiseDecay + 0.02);
-    registerCleanup(noiseFilter, noiseGain);
+    registerCleanup(noise, noiseFilter, noiseGain);
 
     const osc = acquireOsc(state);
     const oscGain = acquireGain(state);
@@ -785,7 +856,7 @@ function createCongaTone(state, baseFreq, volume, ratio, target, startTime, dura
 function createCongaSlapNoise(state, target, startTime, duration, filterFreq = 1400, q = 4.0) {
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(filterFreq, startTime);
     filter.Q.setValueAtTime(q, startTime);
@@ -796,6 +867,8 @@ function createCongaSlapNoise(state, target, startTime, duration, filterFreq = 1
     filter.connect(gain);
     gain.connect(target);
     noise.start(startTime);
+    noise.stop(startTime + duration + 0.02);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Bongo low: short sine sweep, frequency varies by channel. */
@@ -856,7 +929,7 @@ function playBongoVariant(state, now, vol, channelName, key, channelOffset) {
     // 3. Hand impact transient (bandpass noise)
     const noise = acquireNoiseSource(state);
     if (noise && p.noiseVol > 0) {
-        const noiseFilter = state.audioCtx.createBiquadFilter();
+        const noiseFilter = acquireFilter(state);
         noiseFilter.type = 'bandpass';
         noiseFilter.frequency.setValueAtTime(p.noiseFreq, now);
         noiseFilter.Q.setValueAtTime(p.noiseQ, now);
@@ -865,6 +938,8 @@ function playBongoVariant(state, now, vol, channelName, key, channelOffset) {
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + p.noiseDecay);
         noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
+        noise.stop(now + p.noiseDecay + 0.02);
+        registerCleanup(noise, noiseFilter, noiseGain);
     }
 
     masterGain.gain.exponentialRampToValueAtTime(0.001, now + decay + 0.05);
@@ -892,7 +967,7 @@ function playMaraca(state, now, vol) {
     const p = readParams('maraca');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -906,7 +981,7 @@ function playMaraca(state, now, vol) {
     noise.connect(filter); filter.connect(gain); gain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.grains * p.grainRate + p.grainDecay + 0.02);
-    registerCleanup(filter, gain);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Crash cymbal: full highpass noise with sustained sine wash for resonance. */
@@ -914,7 +989,7 @@ function playCrash(state, now, vol) {
     const p = readParams('crash');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'highpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     const noiseGain = acquireGain(state);
@@ -923,7 +998,7 @@ function playCrash(state, now, vol) {
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.noiseDecay + 0.02);
-    registerCleanup(filter, noiseGain);
+    registerCleanup(noise, filter, noiseGain);
 
     const osc = acquireOsc(state);
     const oscGain = acquireGain(state);
@@ -941,7 +1016,7 @@ function playRide(state, now, vol) {
     const p = readParams('ride');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -951,7 +1026,7 @@ function playRide(state, now, vol) {
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.noiseDecay + 0.02);
-    registerCleanup(filter, noiseGain);
+    registerCleanup(noise, filter, noiseGain);
 
     const osc = acquireOsc(state);
     const oscGain = acquireGain(state);
@@ -1002,7 +1077,7 @@ function playDjembe(state, now, vol, channelName) {
     // 3. Slap transient (bright bandpass noise)
     const noise = acquireNoiseSource(state);
     if (noise) {
-        const filter = state.audioCtx.createBiquadFilter();
+        const filter = acquireFilter(state);
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(p.slapFreq, now);
         filter.Q.setValueAtTime(p.slapQ, now);
@@ -1011,6 +1086,8 @@ function playDjembe(state, now, vol, channelName) {
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + p.slapDecay);
         noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
+        noise.stop(now + p.slapDecay + 0.02);
+        registerCleanup(noise, filter, noiseGain);
     }
 }
 
@@ -1051,7 +1128,7 @@ function playFrameDrum(state, now, vol, channelName) {
     // 3. Flesh transient (mid-range papery thud)
     const noise = acquireNoiseSource(state);
     if (noise) {
-        const filter = state.audioCtx.createBiquadFilter();
+        const filter = acquireFilter(state);
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(1500, now);
         filter.Q.setValueAtTime(1.0, now);
@@ -1060,6 +1137,8 @@ function playFrameDrum(state, now, vol, channelName) {
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
         noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
+        noise.stop(now + 0.05);
+        registerCleanup(noise, filter, noiseGain);
     }
 }
 
@@ -1079,7 +1158,7 @@ function playTimbale(state, now, vol, channelName) {
 
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const noiseFilter = state.audioCtx.createBiquadFilter();
+    const noiseFilter = acquireFilter(state);
     noiseFilter.type = 'bandpass';
     noiseFilter.frequency.setValueAtTime(4000, now);
     const noiseGain = acquireGain(state);
@@ -1087,6 +1166,8 @@ function playTimbale(state, now, vol, channelName) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
     noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + 0.05);
+    registerCleanup(noise, noiseFilter, noiseGain);
 }
 
 /** Castanets: short bandpass noise burst + resonant wood tone. */
@@ -1094,7 +1175,7 @@ function playCastanets(state, now, vol) {
     const p = readParams('castanets');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.noiseFreq, now);
     filter.Q.setValueAtTime(p.noiseQ, now);
@@ -1104,7 +1185,7 @@ function playCastanets(state, now, vol) {
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.noiseDecay + 0.02);
-    registerCleanup(filter, noiseGain);
+    registerCleanup(noise, filter, noiseGain);
 
     const osc = acquireOsc(state);
     const oscGain = acquireGain(state);
@@ -1133,7 +1214,7 @@ function playSynthKick(state, now, vol) {
 
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const noiseFilter = state.audioCtx.createBiquadFilter();
+    const noiseFilter = acquireFilter(state);
     noiseFilter.type = 'bandpass';
     noiseFilter.frequency.setValueAtTime(2000, now);
     const noiseGain = acquireGain(state);
@@ -1141,6 +1222,8 @@ function playSynthKick(state, now, vol) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + p.slapDecay);
     noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + p.slapDecay + 0.02);
+    registerCleanup(noise, noiseFilter, noiseGain);
 
     const midOsc = acquireOsc(state);
     const midGain = acquireGain(state);
@@ -1169,7 +1252,7 @@ function playElectronicSnare(state, now, vol) {
 
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(2500, now);
     filter.Q.setValueAtTime(3, now);
@@ -1178,6 +1261,8 @@ function playElectronicSnare(state, now, vol) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + 0.2);
+    registerCleanup(noise, filter, noiseGain);
 }
 
 /** Foot tap: very short bandpass noise click. */
@@ -1185,7 +1270,7 @@ function playFootTap(state, now, vol) {
     const p = readParams('foot_tap');
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
@@ -1195,14 +1280,14 @@ function playFootTap(state, now, vol) {
     noise.connect(filter); filter.connect(gain); gain.connect(state.audioCtx.destination);
     noise.start(now);
     noise.stop(now + p.decay + 0.02);
-    registerCleanup(filter, gain);
+    registerCleanup(noise, filter, gain);
 }
 
 /** Hand slap: noise burst + medium sine resonance. */
 function playSlap(state, now, vol) {
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const noiseFilter = state.audioCtx.createBiquadFilter();
+    const noiseFilter = acquireFilter(state);
     noiseFilter.type = 'bandpass';
     noiseFilter.frequency.setValueAtTime(2000, now);
     const noiseGain = acquireGain(state);
@@ -1210,6 +1295,8 @@ function playSlap(state, now, vol) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
     noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + 0.08);
+    registerCleanup(noise, noiseFilter, noiseGain);
 
     const osc = acquireOsc(state);
     const oscGain = acquireGain(state);
@@ -1510,7 +1597,7 @@ function playBataPress(state, now, vol, p) {
     if (p.slapVol > 0) {
         const noise = acquireNoiseSource(state);
         if (noise) {
-            const noiseFilter = state.audioCtx.createBiquadFilter();
+            const noiseFilter = acquireFilter(state);
             noiseFilter.type = 'bandpass';
             noiseFilter.frequency.setValueAtTime(p.slapFreq, now);
             noiseFilter.Q.setValueAtTime(p.slapQ, now);
@@ -1520,7 +1607,7 @@ function playBataPress(state, now, vol, p) {
             noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
             noise.start(now);
             noise.stop(now + p.slapDecay + 0.02);
-            registerCleanup(noiseFilter, noiseGain);
+            registerCleanup(noise, noiseFilter, noiseGain);
         }
     }
 }
@@ -1529,7 +1616,7 @@ function playBataPress(state, now, vol, p) {
 function createBataSlap(state, volume, targetNode, startTime, duration, filterFreq = 1200, q = 1.0, endFilterFreq = filterFreq, filterType = 'highpass') {
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const noiseFilter = state.audioCtx.createBiquadFilter();
+    const noiseFilter = acquireFilter(state);
     noiseFilter.type = filterType;
     noiseFilter.frequency.setValueAtTime(filterFreq, startTime);
     if (endFilterFreq !== filterFreq) {
@@ -1578,7 +1665,7 @@ function playCajonBassTraditional(state, now, vol) {
 
     const noise = acquireNoiseSource(state);
     if (noise) {
-        const filter = state.audioCtx.createBiquadFilter();
+        const filter = acquireFilter(state);
         filter.type = 'lowpass';
         filter.frequency.setValueAtTime(250, now);
         const noiseGain = acquireGain(state);
@@ -1586,6 +1673,8 @@ function playCajonBassTraditional(state, now, vol) {
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
         noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
+        noise.stop(now + 0.05);
+        registerCleanup(noise, filter, noiseGain);
     }
 }
 
@@ -1607,7 +1696,7 @@ function playCajonSlapTraditional(state, now, vol) {
 
     const crackNoise = acquireNoiseSource(state);
     if (crackNoise) {
-        const crackFilter = state.audioCtx.createBiquadFilter();
+        const crackFilter = acquireFilter(state);
         crackFilter.type = 'bandpass';
         crackFilter.frequency.setValueAtTime(2500, now);
         crackFilter.Q.setValueAtTime(1.5, now);
@@ -1616,6 +1705,8 @@ function playCajonSlapTraditional(state, now, vol) {
         crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
         crackNoise.connect(crackFilter); crackFilter.connect(crackGain); crackGain.connect(masterGain);
         crackNoise.start(now);
+        crackNoise.stop(now + 0.06);
+        registerCleanup(crackNoise, crackFilter, crackGain);
     }
 }
 
@@ -1628,7 +1719,7 @@ function playCajonBassSnare(state, now, vol) {
         const masterGain = acquireGain(state);
         masterGain.gain.setValueAtTime(vol, now);
         masterGain.connect(state.audioCtx.destination);
-        const snareFilter = state.audioCtx.createBiquadFilter();
+        const snareFilter = acquireFilter(state);
         snareFilter.type = 'highpass';
         snareFilter.frequency.setValueAtTime(3000, now);
         const snareGain = acquireGain(state);
@@ -1636,6 +1727,8 @@ function playCajonBassSnare(state, now, vol) {
         snareGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
         snareNoise.connect(snareFilter); snareFilter.connect(snareGain); snareGain.connect(masterGain);
         snareNoise.start(now);
+        snareNoise.stop(now + 0.08);
+        registerCleanup(snareNoise, snareFilter, snareGain);
     }
 }
 
@@ -1657,7 +1750,7 @@ function playCajonSlapSnare(state, now, vol) {
 
     const crackNoise = acquireNoiseSource(state);
     if (crackNoise) {
-        const crackFilter = state.audioCtx.createBiquadFilter();
+        const crackFilter = acquireFilter(state);
         crackFilter.type = 'bandpass';
         crackFilter.frequency.setValueAtTime(2500, now);
         crackFilter.Q.setValueAtTime(1.5, now);
@@ -1666,11 +1759,13 @@ function playCajonSlapSnare(state, now, vol) {
         crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
         crackNoise.connect(crackFilter); crackFilter.connect(crackGain); crackGain.connect(masterGain);
         crackNoise.start(now);
+        crackNoise.stop(now + 0.06);
+        registerCleanup(crackNoise, crackFilter, crackGain);
     }
 
     const snareNoise = acquireNoiseSource(state);
     if (snareNoise) {
-        const snareFilter = state.audioCtx.createBiquadFilter();
+        const snareFilter = acquireFilter(state);
         snareFilter.type = 'highpass';
         snareFilter.frequency.setValueAtTime(3500, now);
         const snareGain = acquireGain(state);
@@ -1678,6 +1773,8 @@ function playCajonSlapSnare(state, now, vol) {
         snareGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         snareNoise.connect(snareFilter); snareFilter.connect(snareGain); snareGain.connect(masterGain);
         snareNoise.start(now);
+        snareNoise.stop(now + 0.2);
+        registerCleanup(snareNoise, snareFilter, snareGain);
     }
 }
 
@@ -1685,16 +1782,18 @@ function playCajonSlapSnare(state, now, vol) {
 /** Cabasa / Shekere: clustered bead rattle with a hollow body resonance. */
 function playCabasaShekere(state, now, vol) {
     const p = readParams('cabasa_shekere');
-    const bodyFilter = state.audioCtx.createBiquadFilter();
+    const bodyFilter = acquireFilter(state);
     bodyFilter.type = 'bandpass';
     bodyFilter.frequency.setValueAtTime(p.filterFreq, now);
     bodyFilter.Q.setValueAtTime(p.filterQ, now);
     bodyFilter.connect(state.audioCtx.destination);
 
+    let lastNoise = null;
     for (let grainIndex = 0; grainIndex < p.grains; grainIndex++) {
         const grainStart = now + grainIndex * p.grainRate;
         const noise = acquireNoiseSource(state);
-        if (!noise) return;
+        if (!noise) break;
+        lastNoise = noise;
         const grainGain = acquireGain(state);
         const accent = grainIndex % 3 === 0 ? p.accentVol : p.grainVol;
         grainGain.gain.setValueAtTime(vol * accent, grainStart);
@@ -1703,8 +1802,10 @@ function playCabasaShekere(state, now, vol) {
         grainGain.connect(bodyFilter);
         noise.start(grainStart);
         noise.stop(grainStart + p.grainDecay + 0.02);
-        registerCleanup(grainGain);
+        registerCleanup(noise, grainGain);
     }
+    if (lastNoise) registerCleanup(lastNoise, bodyFilter);
+    else bodyFilter.disconnect();
 }
 
 /**
@@ -1737,7 +1838,7 @@ function playGankoguiBell(state, now, vol, p) {
     // 3. Wood-on-iron stick transient.
     const noise = acquireNoiseSource(state);
     if (noise && p.noiseVol > 0) {
-        const noiseFilter = state.audioCtx.createBiquadFilter();
+        const noiseFilter = acquireFilter(state);
         noiseFilter.type = 'bandpass';
         noiseFilter.frequency.setValueAtTime(p.noiseFreq, now);
         noiseFilter.Q.setValueAtTime(p.noiseQ, now);
@@ -1747,7 +1848,7 @@ function playGankoguiBell(state, now, vol, p) {
         noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
         noise.start(now);
         noise.stop(now + p.noiseDecay + 0.02);
-        registerCleanup(noiseFilter, noiseGain);
+        registerCleanup(noise, noiseFilter, noiseGain);
     }
 }
 
@@ -1784,16 +1885,18 @@ function createBellPartial(state, frequency, volume, duration, triangle, startTi
 /** Guiro scraper: stepped ratchet of short filtered-noise ridges. */
 function playGuiro(state, now, vol) {
     const p = readParams('guiro');
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.filterFreq, now);
     filter.Q.setValueAtTime(p.filterQ, now);
     filter.connect(state.audioCtx.destination);
 
+    let lastNoise = null;
     for (let ridgeIndex = 0; ridgeIndex < p.ridges; ridgeIndex++) {
         const ridgeStart = now + ridgeIndex * p.ridgeRate;
         const noise = acquireNoiseSource(state);
-        if (!noise) return;
+        if (!noise) break;
+        lastNoise = noise;
         const ridgeGain = acquireGain(state);
         const accent = ridgeIndex === 0 || ridgeIndex === p.ridges - 1 ? p.accentVol : p.ridgeVol;
         ridgeGain.gain.setValueAtTime(vol * accent, ridgeStart);
@@ -1802,8 +1905,10 @@ function playGuiro(state, now, vol) {
         ridgeGain.connect(filter);
         noise.start(ridgeStart);
         noise.stop(ridgeStart + p.ridgeDecay + 0.02);
-        registerCleanup(ridgeGain);
+        registerCleanup(noise, ridgeGain);
     }
+    if (lastNoise) registerCleanup(lastNoise, filter);
+    else filter.disconnect();
 }
 
 /** Talking drum: pitched hand drum with an expressive upward bend. */
@@ -1825,7 +1930,7 @@ function playTalkingDrum(state, now, vol, channelName) {
 
     const noise = acquireNoiseSource(state);
     if (!noise) return;
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(1100, now);
     const noiseGain = acquireGain(state);
@@ -1833,6 +1938,8 @@ function playTalkingDrum(state, now, vol, channelName) {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
     noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(state.audioCtx.destination);
     noise.start(now);
+    noise.stop(now + 0.06);
+    registerCleanup(noise, filter, noiseGain);
 }
 
 /** Temple block: tuned woody strike with a short downward pitch bend. */
@@ -1841,7 +1948,7 @@ function playTempleBlock(state, now, vol, channelName) {
     const baseFreq = channelName.startsWith('A') ? p.freqA : p.freqB;
     const osc = acquireOsc(state);
     const gain = acquireGain(state);
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(baseFreq * p.pitchBend, now);
     osc.frequency.exponentialRampToValueAtTime(baseFreq, now + p.bendTime);
@@ -1860,7 +1967,7 @@ function playUdu(state, now, vol, channelName) {
     const baseFreq = channelName.startsWith('A') ? 155 : 125;
     const osc = acquireOsc(state);
     const gain = acquireGain(state);
-    const filter = state.audioCtx.createBiquadFilter();
+    const filter = acquireFilter(state);
     osc.type = 'sine';
     osc.frequency.setValueAtTime(baseFreq * 1.35, now);
     osc.frequency.exponentialRampToValueAtTime(baseFreq, now + 0.07);
@@ -1874,7 +1981,7 @@ function playUdu(state, now, vol, channelName) {
 
     const air = acquireNoiseSource(state);
     if (!air) return;
-    const airFilter = state.audioCtx.createBiquadFilter();
+    const airFilter = acquireFilter(state);
     airFilter.type = 'bandpass';
     airFilter.frequency.setValueAtTime(260, now);
     airFilter.Q.setValueAtTime(1.8, now);
@@ -1883,9 +1990,12 @@ function playUdu(state, now, vol, channelName) {
     airGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     air.connect(airFilter); airFilter.connect(airGain); airGain.connect(state.audioCtx.destination);
     air.start(now);
+    air.stop(now + 0.12);
+    registerCleanup(air, airFilter, airGain);
 }
 
-function acquireGain(state) { return state.audioCtx.createGain(); }
+function acquireGain(state) { return trackLiveNode(state.audioCtx.createGain()); }
+function acquireFilter(state) { return trackLiveNode(state.audioCtx.createBiquadFilter()); }
 
 // ── Offline pre-render cache ────────────────────────────────────────────
 // Live synthesis creates 3-6 nodes per hit (oscillators, gains, filters, all
@@ -1903,6 +2013,7 @@ const PRERENDER_SECONDS = 3;
 // per overlapping hit on low-end devices.
 const _prerenderBuffers = new Map();
 const _prerenderPending = new Set();
+const PRERENDER_CACHE_MAX = 48;
 
 // Tuner pages in other tabs save slider values; re-apply them and drop the
 // cached renders so the next hit uses the new sound.
@@ -1953,14 +2064,21 @@ function prerenderVariant(state, key, variant, channelName) {
         if (!fn) throw new Error(`Unknown instrument: ${key}`);
         fn({ audioCtx: offline }, 0, 1, channelName || '');
         offline.startRendering().then(buffer => {
+            _prerenderPending.delete(variant);
+            if (_prerenderBuffers.size >= PRERENDER_CACHE_MAX && !_prerenderBuffers.has(variant)) {
+                const oldest = _prerenderBuffers.keys().next().value;
+                _prerenderBuffers.delete(oldest);
+            }
             _prerenderBuffers.set(variant, {
                 buffer,
                 duration: soundingDuration(buffer, sampleRate)
             });
         }).catch(() => {
+            _prerenderPending.delete(variant);
             _prerenderBuffers.set(variant, null);
         });
     } catch (err) {
+        _prerenderPending.delete(variant);
         _prerenderBuffers.set(variant, null);
     }
 }
@@ -2000,7 +2118,7 @@ export function triggerInstrument(state, key, now, vol, channelName) {
     // synthesize live. They are deliberately short/cheap.
     if (LIVE_ONLY.has(key)) {
         const fn = instruments[key];
-        if (fn) fn(state, now, vol, channelName || '');
+        if (fn) runLiveSynthesis(state, fn, now, vol, channelName || '');
         return;
     }
     let entry = _prerenderBuffers.get(variant);
@@ -2013,7 +2131,7 @@ export function triggerInstrument(state, key, now, vol, channelName) {
     }
     if (!entry) {
         const fn = instruments[key];
-        if (fn) fn(state, now, vol, channelName || '');
+        if (fn) runLiveSynthesis(state, fn, now, vol, channelName || '');
         return;
     }
 

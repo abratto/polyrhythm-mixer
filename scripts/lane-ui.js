@@ -1241,7 +1241,7 @@ function observeGroupingWrap(wrap) {
 }
 
 /** Stops observing a lane's grouping wrappers before its DOM is rebuilt. */
-function unobserveGroupingWraps(container) {
+export function unobserveGroupingWraps(container) {
     if (!_groupingWrapObserver || !container) return;
     container.querySelectorAll('.grouping-overlay-mode').forEach((wrap) => {
         _groupingWrapObserver.unobserve(wrap);

@@ -17,7 +17,7 @@
  */
 import { getActivePhraseStep, isOnQuarter, quarterBeatPeriod, lcm } from './math.js';
 import { createVoiceChannel } from './channels.js';
-import { buildLane } from './lanes.js';
+import { buildLane, unobserveGroupingWraps } from './lanes.js';
 import { clearProjectionForLane, refreshProjectionUI } from './projection.js';
 import { ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
 
@@ -444,6 +444,9 @@ function renderLaneRow(lane, index) {
     });
     // Capture the previous row before buildLaneRow overwrites lane.rootEl.
     const oldRow = lane.rootEl;
+    // Detach old wrapping grids from the shared ResizeObserver before the
+    // row is replaced; the callback should not be the only cleanup path.
+    if (oldRow) unobserveGroupingWraps(oldRow);
     // Preserve each voice's expand/collapse state across rebuilds: changing a
     // grouping/threshold control rebuilds the lane, and the rail must stay open
     // unless the user explicitly toggled it. New voices default to collapsed.
@@ -562,6 +565,7 @@ function rebuildGroupingLane(lane) {
 export function buildGroupingLanes() {
     if (!_deps) return;
     const { lanes, container } = _deps;
+    unobserveGroupingWraps(container);
     container.innerHTML = '';
     lanes.grouping.forEach((lane, index) => renderLaneRow(lane, index));
     if (lanes.grouping.length === 0) {
