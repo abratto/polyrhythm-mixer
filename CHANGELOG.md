@@ -1,4 +1,9 @@
 # Changelog
+## v1.40.2 — 2026-12-24
+
+### Changed
+- **Batá slap tuning.** High, middle, and low slaps have longer membrane resonance and a broader, brighter crack.
+
 ## v1.40.1 — 2026-12-23
 
 ### Fixed
