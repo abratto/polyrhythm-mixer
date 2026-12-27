@@ -33,6 +33,10 @@
                         <p>Click any step to switch its hit on or off. Drag across steps to paint several at once. Click the voice's instrument name to change its sound, or press ▶ beside it to hear the instrument. Auditioning enables audio and ignores voice mute and solo, but uses the voice and master volume settings.</p>
                     </section>
                     <section class="help-topic">
+                        <h3>Play voices from the keyboard</h3>
+                        <p>Click <strong>Live Keys</strong> in the transport bar to turn on keyboard voice triggering. Keys <strong>1</strong>–<strong>9</strong> and <strong>0</strong> play Voices 1–10 in their current top-to-bottom order, using each voice's instrument and volume — even while that voice is muted or soloed. Click <strong>Live Keys</strong> again to turn it off. Typing in fields and open dialogs are ignored.</p>
+                    </section>
+                    <section class="help-topic">
                         <h3>Add another voice</h3>
                         <p>Click <strong>+ Voice</strong> below the voice list. The new voice copies the active voice's <strong>Grouping</strong> and <strong>Offset</strong>, and starts with <strong>Phrase Length</strong> 1 cycle. Open its <strong>▸</strong> rail to change any setting. Use the <strong>↑</strong> / <strong>↓</strong> buttons beside a row to reorder voices visually without changing their rhythm.</p>
                     </section>
@@ -109,6 +113,7 @@
                         <div id="miniPlayhead" class="mini-playhead-dot"></div>
                     </div>
                 </div>
+                <button id="liveKeysBtn" type="button" class="transport-btn live-keys-btn" aria-pressed="false" title="Live Keys off — click to play Voices 1–10 with keys 1–9 and 0"><span class="live-keys-label">Live Keys</span><span class="live-keys-state" aria-hidden="true">Off</span></button>
             </div>
         </div>
         <div id="toolbarControls" class="toolbar-controls">

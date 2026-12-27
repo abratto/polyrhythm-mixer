@@ -20,6 +20,7 @@ import { createVoiceChannel } from './channels.js';
 import { buildLane, unobserveGroupingWraps } from './lanes.js';
 import { clearProjectionForLane, refreshProjectionUI } from './projection.js';
 import { ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
+import { liveKeyForSlot } from './live-play.js';
 
 // Grouping lane colors are theme-driven: each slot references a --glane-N
 // custom property so the lane accent (and its labels) resolve against the
@@ -476,6 +477,27 @@ function refreshLaneRowLabels(lane, index, total) {
     if (firstLabel) {
         firstLabel.textContent = `Voice ${index + 1}`;
         firstLabel.dataset.compactLabel = String(index + 1);
+        const voiceRow = firstLabel.closest('.voice-row');
+        const identity = firstLabel.closest('.identity-group');
+        const liveKey = liveKeyForSlot(index);
+        let keyBadge = identity?.querySelector('.live-key-badge') || null;
+        if (!liveKey) {
+            keyBadge?.remove();
+            if (voiceRow) delete voiceRow.dataset.liveKey;
+        } else {
+            if (!keyBadge && identity) {
+                keyBadge = document.createElement('kbd');
+                keyBadge.className = 'live-key-badge';
+                keyBadge.setAttribute('aria-hidden', 'true');
+            }
+            if (keyBadge && identity) {
+                keyBadge.textContent = liveKey;
+                if (keyBadge.parentElement !== identity || keyBadge.previousElementSibling !== firstLabel) {
+                    firstLabel.insertAdjacentElement('afterend', keyBadge);
+                }
+                if (voiceRow) voiceRow.dataset.liveKey = liveKey;
+            }
+        }
         const rail = firstLabel.closest('.lane-label-area');
         const instrument = rail.querySelector('.voice-instrument-select');
         instrument.title = `${firstLabel.textContent} instrument`;

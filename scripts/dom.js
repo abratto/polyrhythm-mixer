@@ -48,6 +48,7 @@ export function getDomRefs() {
         audioBtn: document.getElementById('audioBtn'),
         playBtn: document.getElementById('playBtn'),
         stopBtn: document.getElementById('stopBtn'),
+        liveKeysBtn: document.getElementById('liveKeysBtn'),
         themeSelect: document.getElementById('themeSelect'),
         transportReadout: document.getElementById('transportReadout'),
         miniPlayhead: document.getElementById('miniPlayhead'),

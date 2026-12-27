@@ -26,6 +26,7 @@ import { startAnimation } from './render.js';
 import { initProjectionUI, refreshProjectionUI } from './projection.js';
 import { initGroupingLanes, syncGroupingLanesToFrame, resetGroupingLanes } from './grouping-lanes.js';
 import { wireGridScrollSync } from './scroll-sync.js';
+import { initLiveKeyboard } from './live-play.js';
 
 const STARTING_MIXER_STATE = {
     A: 6,
@@ -483,29 +484,59 @@ ui.masterVolumeSlider.addEventListener('input', () => {
     cachedGlobalVolume = Number.parseInt(ui.masterVolumeSlider.value, 10) / 100;
 });
 
-let auditionAudioPromise = null;
-setVoiceAuditionHandler(async (channel) => {
-    try {
-        if (!state.audioEnabled) {
-            if (!auditionAudioPromise) {
-                auditionAudioPromise = toggleAudio(state, ui).then(() => {
-                    if (state.audioEnabled && state.playing) {
-                        startAudioScheduler(state, lanes, channels, getGlobalVolume);
-                    }
-                }).finally(() => { auditionAudioPromise = null; });
-            }
-            await auditionAudioPromise;
-        } else if (state.audioCtx.state === 'suspended') {
-            await state.audioCtx.resume();
+let immediateAudioPromise = null;
+
+/** Enables/resumes audio for an immediate (non-scheduled) voice trigger. */
+async function ensureAudioForImmediatePlay() {
+    if (!state.audioEnabled) {
+        if (!immediateAudioPromise) {
+            immediateAudioPromise = toggleAudio(state, ui).then(() => {
+                if (state.audioEnabled && state.playing) {
+                    startAudioScheduler(state, lanes, channels, getGlobalVolume);
+                }
+            }).finally(() => { immediateAudioPromise = null; });
         }
+        await immediateAudioPromise;
+    } else if (state.audioCtx && state.audioCtx.state === 'suspended') {
+        await state.audioCtx.resume();
+    }
+}
+
+/**
+ * Plays a voice's instrument right now, bypassing mute/solo like audition.
+ * Shared by the audition button and Live Keys; respects voice + master volume.
+ */
+async function playVoiceChannelNow(channel) {
+    if (!channel) return;
+    try {
+        await ensureAudioForImmediatePlay();
         if (!state.audioEnabled || !state.audioCtx) return;
         const volume = channel.volume * channel.gainScale * getGlobalVolume();
         if (volume > 0) {
             triggerInstrument(state, channel.sound, state.audioCtx.currentTime, volume, channel.prefix || '');
         }
     } catch (err) {
-        console.error('Voice audition failed:', err);
+        console.error('Voice playback failed:', err);
     }
+}
+
+setVoiceAuditionHandler((channel) => playVoiceChannelNow(channel));
+
+/** Resolves Rhythm Tracks voices in their current visual order. */
+function getLiveVoiceTargets() {
+    return lanes.grouping.flatMap((lane) => {
+        const rows = lane.rootEl ? Array.from(lane.rootEl.querySelectorAll('.voice-row')) : [];
+        return lane.voiceChannels.map((channel, index) => ({
+            channel,
+            rowEl: rows[index] || null
+        }));
+    });
+}
+
+initLiveKeyboard({
+    button: ui.liveKeysBtn,
+    getTargets: getLiveVoiceTargets,
+    onTrigger: (channel) => { playVoiceChannelNow(channel); }
 });
 
 // Phase 4b: Wire transport (Play/Pause + Stop) — separate from audio unlock

@@ -368,6 +368,151 @@ async function run() {
         assert(initial.grouping.length === 3 && initial.grouping[0].g === '12' && initial.grouping[1].g === '6' && initial.grouping[2].g === '4',
             'Voices should default to a pulse-grid voice plus the 6 and 4 meter voices.', initial.grouping);
 
+        // --- Live Keys keyboard performance ---
+        await page.locator('#stopBtn').click();
+        await page.evaluate(async () => {
+            const { instruments } = await import('/scripts/instruments.js');
+            window.__liveHits = [];
+            // Clap is live-synthesized only (never pre-rendered), so patching it
+            // captures every trigger with its voice channel prefix.
+            instruments.clap = (state, now, volume, channelName) => {
+                if (state.audioCtx instanceof AudioContext) {
+                    window.__liveHits.push({ key: 'clap', volume, channel: channelName || '' });
+                }
+            };
+        });
+        await page.locator('#groupingLanesContainer .grouping-lane-row').nth(1)
+            .locator('.voice-instrument-select').selectOption('clap');
+        await page.locator('#groupingLanesContainer .grouping-lane-row').nth(2)
+            .locator('.voice-instrument-select').selectOption('clap');
+        const liveHits = () => page.evaluate(() => (window.__liveHits || []).slice());
+        const waitLiveHits = (count) => page.waitForFunction(
+            (expected) => (window.__liveHits?.length || 0) >= expected, count
+        );
+        const liveUi = () => page.evaluate(() => ({
+            pressed: document.getElementById('liveKeysBtn')?.getAttribute('aria-pressed'),
+            bodyEnabled: document.body.classList.contains('live-keys-enabled'),
+            badges: Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-lane-row .live-key-badge'))
+                .map(el => el.textContent),
+            badgeDisplays: Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-lane-row .live-key-badge'))
+                .map(el => getComputedStyle(el).display)
+        }));
+        const livePatterns = () => page.evaluate(() => Array.from(
+            document.querySelectorAll('#groupingLanesContainer .voice-row')
+        ).map(row => Array.from(row.querySelectorAll('.step-btn')).map(btn => btn.classList.contains('active'))));
+
+        const liveOff = await liveUi();
+        assert(liveOff.pressed === 'false' && !liveOff.bodyEnabled &&
+            same(liveOff.badges, ['1', '2', '3']) && liveOff.badgeDisplays.every(display => display === 'none'),
+            'Live Keys should default to off with numbered hints hidden.', liveOff);
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 0, 'Keys should not trigger voices while Live Keys is off.');
+        assert(await page.locator('#audioBtn').textContent() === 'Enable Audio',
+            'Keys should leave audio disabled while Live Keys is off.');
+
+        await page.locator('#liveKeysBtn').click();
+        const liveOn = await liveUi();
+        assert(liveOn.pressed === 'true' && liveOn.bodyEnabled && liveOn.badgeDisplays.every(display => display !== 'none'),
+            'Live Keys should toggle on and reveal the numbered voice hints.', liveOn);
+        assert(await page.locator('#audioBtn').textContent() === 'Enable Audio',
+            'Toggling Live Keys should not enable audio by itself.');
+
+        const liveRow1 = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        const liveRow2 = page.locator('#groupingLanesContainer .grouping-lane-row').nth(1);
+        await liveRow1.locator('.rail-toggle-btn').click();
+        await liveRow1.locator('.mute-btn').click();
+        await liveRow1.locator('.rail-toggle-btn').click();
+        await liveRow2.locator('.rail-toggle-btn').click();
+        await liveRow2.locator('.solo-btn').click();
+        await liveRow2.locator('.rail-toggle-btn').click();
+
+        const livePatternsBefore = await livePatterns();
+        await page.keyboard.press('1');
+        await waitLiveHits(1);
+        assert(await page.locator('#audioBtn').textContent() === 'Disable Audio',
+            'The first live key should enable audio like audition.');
+        assert(await page.locator('#transportReadout').textContent() === 'Stopped',
+            'Live Keys should play immediately without starting transport.');
+        const firstLiveHit = (await liveHits())[0];
+        assert(firstLiveHit.key === 'clap' && firstLiveHit.channel === 'grouping_0' &&
+            Math.abs(firstLiveHit.volume - 0.2) < 1e-8,
+            'Key 1 should play Voice 1\'s instrument at voice and master volume, bypassing mute/solo.', firstLiveHit);
+
+        await page.keyboard.press('2');
+        await waitLiveHits(2);
+        const secondLiveHit = (await liveHits())[1];
+        assert(secondLiveHit.key === 'clap' && secondLiveHit.channel === 'grouping_1' &&
+            Math.abs(secondLiveHit.volume - 0.2) < 1e-8,
+            'Key 2 should play Voice 2\'s instrument using the same volume rules.', secondLiveHit);
+        await page.keyboard.press('0');
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 2, 'Key 0 should do nothing when a tenth voice does not exist.');
+        assert(same(await livePatterns(), livePatternsBefore),
+            'Live Keys should not edit any voice pattern.');
+
+        const flashApplied = await page.evaluate(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+            return document.querySelector('#groupingLanesContainer .voice-row')?.classList.contains('is-live-key-hit') ?? false;
+        });
+        assert(flashApplied, 'Live key presses should flash the triggered voice row.');
+        await waitLiveHits(3);
+
+        await liveRow1.locator('.voice-reorder-down').click();
+        const liveKeysAfterReorder = await page.evaluate(() => Object.fromEntries(
+            Array.from(document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')).map(row => [
+                row.dataset.groupingId,
+                row.querySelector('.live-key-badge')?.textContent ?? null
+            ])
+        ));
+        assert(liveKeysAfterReorder['0'] === '2' && liveKeysAfterReorder['1'] === '1' && liveKeysAfterReorder['2'] === '3',
+            'Reordering voices should reassign key hints to the new visual order.', liveKeysAfterReorder);
+        await page.keyboard.press('1');
+        await waitLiveHits(4);
+        assert((await liveHits())[3].channel === 'grouping_1',
+            'After reordering, Key 1 should trigger the voice now displayed first (grouping_1).');
+        await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(2) .voice-reorder-up').click();
+
+        await page.locator('#liveKeysBtn').click();
+        const liveOffAgain = await liveUi();
+        assert(liveOffAgain.pressed === 'false' && !liveOffAgain.bodyEnabled &&
+            liveOffAgain.badgeDisplays.every(display => display === 'none'),
+            'Turning Live Keys off should hide hints and stop triggering.', liveOffAgain);
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 4, 'Keys should not trigger after Live Keys is turned off.');
+
+        await page.locator('#liveKeysBtn').click();
+        await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', repeat: true, bubbles: true })));
+        await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, bubbles: true })));
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 4, 'Repeated and modifier-combo keys should be ignored.');
+        await page.evaluate(() => {
+            const input = document.createElement('input');
+            input.id = 'liveKeyTestInput';
+            document.body.appendChild(input);
+            input.focus();
+        });
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 4 &&
+            await page.locator('#liveKeyTestInput').inputValue() === '1',
+            'Typing into a form field should be ignored by Live Keys.');
+        await page.evaluate(() => document.getElementById('liveKeyTestInput')?.remove());
+
+        if (await page.locator('#stickyBarToggle').getAttribute('aria-expanded') === 'false') {
+            await page.locator('#stickyBarToggle').click();
+        }
+        await page.locator('#helpBtn').click();
+        await page.waitForFunction(() => !document.getElementById('helpModal')?.classList.contains('hidden'));
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        assert((await liveHits()).length === 4, 'Keys should be ignored while a modal is open.');
+        await page.keyboard.press('Escape');
+
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-live-keys-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
+
         // --- Voice row reordering (up/down arrows) ---
         const reorderRows = async () => page.evaluate(() => Array.from(
             document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')

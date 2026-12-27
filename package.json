@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "npm run test:groupings && npm run test:pulse-detail && npm run test:projection && npm run test:serialization && npm run test:wheel-ratios && npm run test:scheduler-recovery && npm run test:oscillator-lifecycle && npm run test:instrument-cleanup && npm run test:bata-slap && npm run test:compression",
+    "test": "npm run test:groupings && npm run test:pulse-detail && npm run test:projection && npm run test:serialization && npm run test:wheel-ratios && npm run test:scheduler-recovery && npm run test:oscillator-lifecycle && npm run test:instrument-cleanup && npm run test:bata-slap && npm run test:compression && npm run test:live-play",
     "test:pulse-detail": "node scripts/test-pulse-detail.js",
     "test:bata-slap": "node scripts/test-bata-slap.js",
     "test:oscillator-lifecycle": "node scripts/test-oscillator-lifecycle.js",
@@ -14,6 +14,7 @@
     "test:projection": "node scripts/test-projection.js",
     "test:serialization": "node scripts/test-serialization.js",
     "test:compression": "node scripts/test-compression.js",
+    "test:live-play": "node scripts/test-live-play.js",
     "test:smoke": "node scripts/regression-smoke.js",
     "test:smoke:headed": "HEADFUL=1 node scripts/regression-smoke.js",
     "test:frames": "node scripts/frame-probe.js"
