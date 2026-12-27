@@ -6205,7 +6205,7 @@
 
         @media (min-width: 820px) {
             .sequencer-workspace {
-                --compact-label-width: 276px;
+                --compact-label-width: 312px;
             }
         }
         @media (min-width: 721px) and (max-width: 819px) {
@@ -6221,5 +6221,47 @@
             gap: 3px;
         }
         .sequencer-workspace #groupingLanesContainer .lane-label-area:not(.rail-collapsed) .identity-group {
-            flex: 1 0 225px;
+            flex: 1 0 261px;
+        }
+
+        .sequencer-workspace .lane-label-area .voice-audition-btn {
+            flex: 0 0 32px;
+            width: 32px;
+            min-width: 32px;
+            height: 34px;
+            min-height: 34px;
+            padding: 0;
+            font-size: 12px;
+        }
+        @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
+            .sequencer-workspace .lane-label-area .voice-audition-btn {
+                flex-basis: 44px;
+                width: 44px;
+                min-width: 44px;
+                height: 44px;
+                min-height: 44px;
+            }
+        }
+        @media (max-width: 480px) {
+            .sequencer-workspace .lane-label-area.rail-collapsed .identity-group,
+            .sequencer-workspace .lane-label-area:not(.rail-collapsed) .identity-group {
+                grid-template-columns: 44px auto minmax(0, 1fr) 44px;
+            }
+            .sequencer-workspace .lane-label-area .identity-group > .voice-audition-btn {
+                grid-column: 4;
+                grid-row: 1;
+            }
+            .mobile-editor-enabled .sequencer-workspace #groupingLanesContainer .lane-label-area .identity-group {
+                display: grid;
+                grid-template-columns: 44px auto minmax(0, 1fr) 44px;
+            }
+            .mobile-editor-enabled .sequencer-workspace #groupingLanesContainer .lane-label-area .identity-group .voice-instrument-select {
+                width: 100%;
+                max-width: none;
+            }
+            .mobile-editor-enabled .sequencer-workspace #groupingLanesContainer .lane-label-area .identity-group .head-mix-controls {
+                grid-column: 1 / -1;
+                grid-row: 2;
+                justify-content: flex-end;
+            }
         }

@@ -319,6 +319,47 @@ async function run() {
 
         await page.goto(`${BASE_URL}/?cache-bust=regression-start-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
+
+        // Auditioning should use the current instrument without changing the pattern or transport.
+        await page.locator('#stopBtn').click();
+        await page.evaluate(async () => {
+            const { instruments } = await import('/scripts/instruments.js');
+            window.__auditionHits = [];
+            for (const key of ['clap', 'kick']) {
+                instruments[key] = (state, now, volume) => {
+                    if (state.audioCtx instanceof AudioContext) {
+                        window.__auditionHits.push({ key, volume });
+                    }
+                };
+            }
+        });
+        const auditionRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        const soloRow = page.locator('#groupingLanesContainer .grouping-lane-row').nth(1);
+        await auditionRow.locator('.step-btn.active').click();
+        await auditionRow.locator('.rail-toggle-btn').click();
+        await auditionRow.locator('.mute-btn').click();
+        await auditionRow.locator('.rail-toggle-btn').click();
+        await soloRow.locator('.rail-toggle-btn').click();
+        await soloRow.locator('.solo-btn').click();
+        await soloRow.locator('.rail-toggle-btn').click();
+        await auditionRow.locator('.voice-audition-btn').click();
+        await page.waitForFunction(() => window.__auditionHits.length === 1);
+        assert(await page.locator('#audioBtn').textContent() === 'Disable Audio', 'Audition should enable audio.');
+        assert(await page.locator('#transportReadout').textContent() === 'Stopped', 'Audition should not start playback.');
+        assert(await auditionRow.locator('.step-btn.active').count() === 0, 'Audition should not change an empty pattern.');
+        assert(await auditionRow.locator('.mute-btn').evaluate(button => button.classList.contains('muted')),
+            'Audition should not change voice mute.');
+        await auditionRow.locator('.voice-instrument-select').selectOption('kick');
+        await auditionRow.locator('.voice-audition-btn').focus();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => window.__auditionHits.length === 2);
+        const auditionHits = await page.evaluate(() => window.__auditionHits);
+        assert(same(auditionHits.map(hit => hit.key), ['clap', 'kick']) &&
+            auditionHits.every(hit => Math.abs(hit.volume - 0.2) < 1e-8),
+            'Audition should play the selected instrument at the voice and master volume, even while muted or unsoloed.', auditionHits);
+
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-audition-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
         const initial = await snapshot();
 
         assert(same(initial.active.master1, [0]), 'Master voice 1 should start on pulse 1.', initial.active.master1);
@@ -353,6 +394,9 @@ async function run() {
             'Initial voice rows should expose up/down arrow controls with boundary buttons disabled.', reorderBefore);
         await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(1) .voice-reorder-down').click();
         const reorderMoved = compactRows(await reorderRows());
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').first()
+            .locator('.voice-audition-btn').getAttribute('aria-label') === 'Play Voice 1 instrument',
+            'Audition labels should follow voice renumbering.');
         assert(same(reorderMoved.map(row => row.grouping), ['6', '12', '4']) &&
             same(reorderMoved.map(row => row.instrument), ['snare', 'clap', 'shaker']) &&
             same(reorderMoved.map(row => row.active), [[0, 1, 2, 3, 4, 5], [0], [0, 1, 2, 3]]) &&
@@ -1339,6 +1383,15 @@ async function run() {
             await page.locator('#stickyBarToggle').click();
             assert(!(await page.locator('#toolbarControls').isVisible()), 'Closing Controls should hide the additional panel.');
             const compactRail = page.locator('#groupingLanesContainer .lane-label-area').first();
+            const auditionLayout = await compactRail.evaluate(rail => {
+                const button = rail.querySelector('.voice-audition-btn').getBoundingClientRect();
+                const select = rail.querySelector('.voice-instrument-select').getBoundingClientRect();
+                return { buttonWidth: button.width, buttonHeight: button.height, selectWidth: select.width,
+                    separate: select.right <= button.left && button.right <= innerWidth };
+            });
+            assert(auditionLayout.buttonWidth >= 44 && auditionLayout.buttonHeight >= 44 &&
+                auditionLayout.selectWidth >= 90 && auditionLayout.separate,
+                'The audition button and instrument selector should remain usable on mobile.', { viewport, auditionLayout });
             for (const selector of ['.solo-btn', '.mute-btn', '.compact-clear-btn']) {
                 assert(!(await compactRail.locator(selector).isVisible()),
                     'Collapsed voices should hide Solo, Mute and Clear.', { viewport, selector });
@@ -1458,8 +1511,9 @@ async function run() {
                     return { railWidth: rail.width, railRight: rail.right, gridLeft: grid.left, top: grid.top, bottom: grid.bottom,
                         selectWidth: select.width, aligned: Math.abs(rail.top - grid.top) < 1 };
                 }));
-            const expectedCollapsedRail = width >= 820 ? 276 : 232;
-            assert(inlineLanes.every((lane, index) => lane.aligned && lane.selectWidth >= 130 && lane.selectWidth <= 141 &&
+            const expectedCollapsedRail = width >= 820 ? 312 : 232;
+            const minSelectWidth = width >= 820 ? 130 : 100;
+            assert(inlineLanes.every((lane, index) => lane.aligned && lane.selectWidth >= minSelectWidth && lane.selectWidth <= 141 &&
                 Math.abs(lane.railWidth - expectedCollapsedRail) < 1 &&
                 lane.railRight <= lane.gridLeft && (index === 0 || lane.top - inlineLanes[index - 1].bottom <= 6)),
                 'Wider screens should keep tightly stacked step grids with room for the reorder arrows.', { width, expectedCollapsedRail, inlineLanes });
@@ -1536,6 +1590,7 @@ async function run() {
                         height: rect.height,
                         grouping: !!rail.querySelector('.track-group'),
                         beat: rail.classList.contains('master-beat-rail'),
+                        availableWidth: rect.width,
                         instrumentWidth: rail.querySelector('select').getBoundingClientRect().width,
                         volumeWidth: rail.querySelector('.volume-fader').getBoundingClientRect().width,
                         rowCenters: [...new Set(centers)],
@@ -1559,7 +1614,7 @@ async function run() {
                     };
                 });
                 assert(!expandedLayout.overflow && !expandedLayout.clippedControls && expandedLayout.volumeWidth >= 140 &&
-                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1640 : 1370) ? 140 : 50),
+                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1640 : 1370) ? 140 : expandedLayout.naturalWidth > expandedLayout.availableWidth ? 95 : 50),
                     'Expanded controls should fit their rail and responsive height budget.', { width, index, expandedLayout });
                 assert(!expandedLayout.unnecessaryWrap,
                     'A control cluster should only wrap when it cannot fit on the preceding row.',

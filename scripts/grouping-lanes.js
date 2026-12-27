@@ -479,6 +479,9 @@ function refreshLaneRowLabels(lane, index, total) {
         const rail = firstLabel.closest('.lane-label-area');
         const instrument = rail.querySelector('.voice-instrument-select');
         instrument.title = `${firstLabel.textContent} instrument`;
+        const audition = rail.querySelector('.voice-audition-btn');
+        audition.title = `Play ${firstLabel.textContent} instrument`;
+        audition.setAttribute('aria-label', audition.title);
         rail.title = `${firstLabel.textContent}: ${instrument.selectedOptions[0]?.textContent || 'instrument'}`;
         const editor = rail.querySelector('.mobile-voice-editor');
         if (editor) {

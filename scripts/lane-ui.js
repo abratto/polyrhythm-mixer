@@ -48,6 +48,11 @@ export function setMixChannels(channels) {
     _mixChannels = channels;
 }
 
+let _auditionVoice = null;
+export function setVoiceAuditionHandler(handler) {
+    _auditionVoice = handler;
+}
+
 const mobileEditorQuery = '(max-width: 720px), (max-width: 950px) and (max-height: 500px)';
 const mobileEditorMedia = typeof window !== 'undefined' ? window.matchMedia(mobileEditorQuery) : null;
 let openMobileEditor = null;
@@ -651,6 +656,21 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     updateInstrumentTitle();
     instrumentSelect.addEventListener('change', updateInstrumentTitle);
     identityGroup.appendChild(instrumentSelect);
+
+    const auditionBtn = document.createElement('button');
+    auditionBtn.type = 'button';
+    auditionBtn.className = 'voice-audition-btn';
+    auditionBtn.textContent = '▶';
+    auditionBtn.title = `Play ${label.textContent} instrument`;
+    auditionBtn.setAttribute('aria-label', auditionBtn.title);
+    auditionBtn.addEventListener('click', () => {
+        if (!_auditionVoice || !voice.channel) {
+            console.error('Cannot audition voice: audio channel is unavailable.');
+            return;
+        }
+        _auditionVoice(voice.channel);
+    });
+    identityGroup.appendChild(auditionBtn);
 
     // Collapse/expand toggle for this voice's rail controls. Rendered first so
     // it reads as a disclosure triangle at the head of the row. Collapsed rails

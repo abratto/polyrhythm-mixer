@@ -16,8 +16,9 @@
 import { getDomRefs } from './dom.js';
 import { createState, resetFlashState, updateDerivedState, updatePhaseUI, getPolyrhythmDescription } from './state.js';
 import { createLanes, resetPatterns, resizeAllLanes, buildAllLanes, buildLane, wireLaneClearButtons, wireLaneInfoButtons, markCurrentButtons, addVoice, updateVoiceInstrumentLabels, applyMixVisuals, addLaneEditControls, setMixChannels, wireLaneMixButtons } from './lanes.js';
-import { wirePulseRailCollapses, collapsePulseRails, setAllRailsCollapsed, setScrollFollow, isScrollFollow, onScrollFollowChange } from './lane-ui.js';
+import { wirePulseRailCollapses, collapsePulseRails, setAllRailsCollapsed, setScrollFollow, isScrollFollow, onScrollFollowChange, setVoiceAuditionHandler } from './lane-ui.js';
 import { createChannels, populateMenus, wireChannels, toggleAudio, addVoiceChannel, syncAudioStartTime, startAudioScheduler, stopAudioScheduler, resetAudioScheduler, populateInstrumentSelect, refreshSilenced } from './audio.js';
+import { triggerInstrument } from './instruments.js';
 import { wireControls, shouldAutoOpenHelpModal, openHelpModal, closeHelpModal } from './controls.js';
 import { copyShareLink, loadStateFromUrl, applyChannelState } from './share.js';
 import { closeSaveRhythmModal, closeSavedRhythmsModal, openSaveRhythmModal, openSavedRhythmsModal, saveCurrentRhythm } from './saved-rhythms.js';
@@ -480,6 +481,31 @@ let cachedGlobalVolume = Number.parseInt(ui.masterVolumeSlider.value, 10) / 100;
 const getGlobalVolume = () => state.audioEnabled ? cachedGlobalVolume : 0;
 ui.masterVolumeSlider.addEventListener('input', () => {
     cachedGlobalVolume = Number.parseInt(ui.masterVolumeSlider.value, 10) / 100;
+});
+
+let auditionAudioPromise = null;
+setVoiceAuditionHandler(async (channel) => {
+    try {
+        if (!state.audioEnabled) {
+            if (!auditionAudioPromise) {
+                auditionAudioPromise = toggleAudio(state, ui).then(() => {
+                    if (state.audioEnabled && state.playing) {
+                        startAudioScheduler(state, lanes, channels, getGlobalVolume);
+                    }
+                }).finally(() => { auditionAudioPromise = null; });
+            }
+            await auditionAudioPromise;
+        } else if (state.audioCtx.state === 'suspended') {
+            await state.audioCtx.resume();
+        }
+        if (!state.audioEnabled || !state.audioCtx) return;
+        const volume = channel.volume * channel.gainScale * getGlobalVolume();
+        if (volume > 0) {
+            triggerInstrument(state, channel.sound, state.audioCtx.currentTime, volume, channel.prefix || '');
+        }
+    } catch (err) {
+        console.error('Voice audition failed:', err);
+    }
 });
 
 // Phase 4b: Wire transport (Play/Pause + Stop) — separate from audio unlock
