@@ -1,4 +1,12 @@
 # Changelog
+## v1.42.0 — 2026-12-27
+
+### Added
+- **Live Keys keyboard performance.** Toggle **Live Keys** in the transport bar to trigger Voices 1–10 from number-row keys `1`–`9` and `0` in their current visual order. Mapped keys play the voice's instrument immediately at voice and master volume, bypassing mute/solo like audition; the first key enables audio. Row reordering updates the mapping and desktop key hints, triggered rows flash, and patterns, transport, saves, and share links are unchanged. Keys stay inert while Live Keys is off and ignore repeats, modifier combos, text-entry fields, and open dialogs.
+
+### Fixed
+- **Live Keys after instrument selection.** Choosing an instrument leaves focus on its dropdown without blocking mapped keys, and handled keypresses do not alter the focused control's value.
+
 ## v1.41.0 — 2026-12-27
 
 ### Added
