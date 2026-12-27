@@ -1,4 +1,9 @@
 # Changelog
+## v1.41.0 — 2026-12-27
+
+### Added
+- **Voice instrument audition.** Press ▶ beside a voice's instrument to hear it without adding pattern steps. Auditioning enables audio, bypasses voice mute and solo, and respects voice and master volume.
+
 ## v1.40.2 — 2026-12-24
 
 ### Changed
