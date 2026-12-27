@@ -373,13 +373,15 @@ async function run() {
         await page.evaluate(async () => {
             const { instruments } = await import('/scripts/instruments.js');
             window.__liveHits = [];
-            // Clap is live-synthesized only (never pre-rendered), so patching it
-            // captures every trigger with its voice channel prefix.
-            instruments.clap = (state, now, volume, channelName) => {
-                if (state.audioCtx instanceof AudioContext) {
-                    window.__liveHits.push({ key: 'clap', volume, channel: channelName || '' });
-                }
-            };
+            // Clap and kick capture every live trigger with its voice channel
+            // prefix (clap is live-only; kick's first hit uses live synthesis).
+            for (const key of ['clap', 'kick']) {
+                instruments[key] = (state, now, volume, channelName) => {
+                    if (state.audioCtx instanceof AudioContext) {
+                        window.__liveHits.push({ key, volume, channel: channelName || '' });
+                    }
+                };
+            }
         });
         await page.locator('#groupingLanesContainer .grouping-lane-row').nth(1)
             .locator('.voice-instrument-select').selectOption('clap');
@@ -509,6 +511,21 @@ async function run() {
         await page.waitForTimeout(60);
         assert((await liveHits()).length === 4, 'Keys should be ignored while a modal is open.');
         await page.keyboard.press('Escape');
+
+        const focusedInstrument = page.locator('#groupingLanesContainer .grouping-lane-row')
+            .first().locator('.voice-instrument-select');
+        await focusedInstrument.focus();
+        await focusedInstrument.selectOption('kick');
+        assert(await focusedInstrument.evaluate(el => document.activeElement === el),
+            'Instrument select should retain focus after choosing an instrument.');
+        await page.keyboard.press('1');
+        await waitLiveHits(5);
+        const focusedInstrumentHit = (await liveHits())[4];
+        assert(focusedInstrumentHit.key === 'kick' && focusedInstrumentHit.channel === 'grouping_0' &&
+            Math.abs(focusedInstrumentHit.volume - 0.2) < 1e-8 &&
+            await focusedInstrument.inputValue() === 'kick',
+            'A mapped key should still trigger its voice after choosing an instrument, without changing the focused select.',
+            focusedInstrumentHit);
 
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-live-keys-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();

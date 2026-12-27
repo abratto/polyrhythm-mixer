@@ -11,6 +11,9 @@ export const LIVE_KEY_BY_SLOT = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0
 const SLOT_BY_KEY = new Map(LIVE_KEY_BY_SLOT.map((key, slot) => [key, slot]));
 const FLASH_CLASS = 'is-live-key-hit';
 const FLASH_DURATION_MS = 220;
+const NON_TEXT_INPUT_TYPES = new Set([
+    'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'
+]);
 
 /** Returns the key hint for a zero-based voice slot, or null past slot 9. */
 export function liveKeyForSlot(slot) {
@@ -24,15 +27,24 @@ export function liveVoiceSlotForKey(eventOrKey) {
     return SLOT_BY_KEY.has(key) ? SLOT_BY_KEY.get(key) : -1;
 }
 
-/** True when the event target is a native or contenteditable text control. */
+/**
+ * True when the event target accepts text entry. Choice and mixer controls
+ * (selects, sliders, checkboxes) are deliberately not blocked: a mapped key
+ * still triggers its voice there, and preventDefault suppresses native key
+ * handling so the focused control value does not change.
+ */
 export function isEditableTarget(target) {
     if (!target || typeof target !== 'object') return false;
     const tag = typeof target.tagName === 'string' ? target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return true;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+        const type = typeof target.type === 'string' && target.type ? target.type.toLowerCase() : 'text';
+        return !NON_TEXT_INPUT_TYPES.has(type);
+    }
     if (target.isContentEditable === true) return true;
     if (typeof target.closest === 'function') {
         return !!target.closest(
-            'input, textarea, select, option, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
+            'textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
         );
     }
     return false;

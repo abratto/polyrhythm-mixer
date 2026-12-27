@@ -47,12 +47,17 @@ assert.equal(shouldIgnoreLiveKeyEvent(baseEvent(), { hasModal: true }), true);
 
 assert.equal(isEditableTarget(null), false);
 assert.equal(isEditableTarget({ tagName: 'INPUT' }), true);
+assert.equal(isEditableTarget({ tagName: 'INPUT', type: 'text' }), true);
+assert.equal(isEditableTarget({ tagName: 'INPUT', type: 'search' }), true);
+assert.equal(isEditableTarget({ tagName: 'INPUT', type: 'range' }), false);
 assert.equal(isEditableTarget({ tagName: 'textarea' }), true);
-assert.equal(isEditableTarget({ tagName: 'SELECT' }), true);
+assert.equal(isEditableTarget({ tagName: 'SELECT' }), false);
+assert.equal(isEditableTarget({ tagName: 'OPTION' }), false);
 assert.equal(isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
 assert.equal(isEditableTarget({ tagName: 'SPAN', closest: (selector) => selector.includes('contenteditable') ? {} : null }), true);
 assert.equal(isEditableTarget({ tagName: 'BUTTON', closest: () => null }), false);
 assert.equal(shouldIgnoreLiveKeyEvent(baseEvent({ target: { tagName: 'INPUT' } })), true);
+assert.equal(shouldIgnoreLiveKeyEvent(baseEvent({ target: { tagName: 'SELECT' } })), false);
 
 // Controller: off by default; triggers only mapped, enabled, unguarded keys.
 {
