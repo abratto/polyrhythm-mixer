@@ -52,6 +52,7 @@ export function getDomRefs() {
         recordBtn: document.getElementById('recordBtn'),
         recordQuantize: document.getElementById('recordQuantize'),
         recordMode: document.getElementById('recordMode'),
+        recordTiming: document.getElementById('recordTiming'),
         livePadStrip: document.getElementById('livePadStrip'),
         themeSelect: document.getElementById('themeSelect'),
         transportReadout: document.getElementById('transportReadout'),

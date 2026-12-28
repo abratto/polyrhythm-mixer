@@ -150,7 +150,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'shaker', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 11);
+    assert.equal(payload.v, 12);
     assert.equal(payload.p.pd, undefined, 'Older saves simply have undivided pulses.');
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
@@ -176,7 +176,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'kick', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 11);
+    assert.equal(payload.v, 12);
     assert.equal(payload.p.pd, undefined);
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
@@ -201,7 +201,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: { driver: { s: 'kick', v: 0.5, u: 0 } }
     });
-    assert.equal(payload.v, 11);
+    assert.equal(payload.v, 12);
     assert.deepEqual(payload.p.m, []);
     const pulseLane = payload.p.gl.find(l => l.lk === 'P');
     assert.deepEqual(pulseLane.v[0].pd.slice(0, 2), [3, 1]);
@@ -220,7 +220,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         p: { m: [], gl: [{ g: 3, c: 1, ph: 0, lk: 'A', v: [{ s: [0] }] }] },
         c: {}
     });
-    assert.equal(payload.v, 11);
+    assert.equal(payload.v, 12);
     assert.deepEqual(payload.p.m, []);
     assert.equal(payload.p.gl.some(l => l.lk === 'P'), false);
     assert.equal(payload.p.gl.length, 1);
@@ -241,7 +241,7 @@ assert.equal(clampPulseDivision(99), MAX_PULSE_DIVISION);
         },
         c: {}
     });
-    assert.equal(payload.v, 11);
+    assert.equal(payload.v, 12);
     const lane = payload.p.gl[0];
     assert.deepEqual(lane.v[0].pd, [2, 1, 1, 1, 2, 1, 1, 1]);
     assert.deepEqual(lane.v[0].sm, [2, 0, 0, 0, 2, 0, 0, 0]);

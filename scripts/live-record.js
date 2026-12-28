@@ -8,7 +8,10 @@
  * Takes are buffered and committed on finish, with overdub or
  * replace-per-touched-voice modes.
  */
-import { clampPulseDivision, ensureVoicePulseDetail, clampSubMask } from './pulse-detail.js';
+import {
+    clampPulseDivision, ensureVoicePulseDetail, clampSubMask,
+    setFeelOffset, clearFeelCell, remapFeelCellForDivision
+} from './pulse-detail.js';
 
 export function normalizeRecordQuantize(value) {
     const n = Number(value);
@@ -17,6 +20,10 @@ export function normalizeRecordQuantize(value) {
 
 export function normalizeRecordMode(value) {
     return value === 'replace' ? 'replace' : 'overdub';
+}
+
+export function normalizeRecordTiming(value) {
+    return value === 'feel' ? 'feel' : 'quantize';
 }
 
 function laneCellCount(lane) {
@@ -40,7 +47,8 @@ export function quantizeToLaneGrid({
     targetCycle = 0,
     cycles = 1,
     followPlayhead = false,
-    division = 1
+    division = 1,
+    preserveFeel = false
 } = {}) {
     const frame = Number(frameTeeth);
     const groups = Number(groupCount);
@@ -72,13 +80,20 @@ export function quantizeToLaneGrid({
     } else {
         cycle = Math.max(0, Math.trunc(Number(targetCycle) || 0));
     }
-    return {
+    const result = {
         cellIndex: cycle * groups + localCell,
         cycleIndex: cycle,
         localCell,
         subSlot,
         division: d
     };
+    if (preserveFeel) {
+        const snappedPosition = cellGlobal + (d > 1 ? subSlot / d : 0);
+        const residual = rawCell - snappedPosition;
+        const clamped = Math.max(-0.5, Math.min(0.5, residual));
+        result.feelOffset = Math.round(clamped * 10000) / 10000;
+    }
+    return result;
 }
 
 function remapSubMask(mask, fromDiv, toDiv) {
@@ -100,6 +115,7 @@ function writeSubHit(voice, cellIndex, division, subSlot) {
     let mask = Number(voice.subMask[cellIndex]) | 0;
     if (currentD !== d) {
         mask = remapSubMask(mask, currentD, d);
+        remapFeelCellForDivision(voice, cellIndex, currentD, d);
         voice.pulseDivisions[cellIndex] = d;
     }
     voice.subMask[cellIndex] = clampSubMask(mask | (1 << subSlot), d);
@@ -133,6 +149,7 @@ export function applyLiveTake({ events = [], mode = 'overdub' } = {}) {
                         voice.selected[i] = false;
                         voice.pulseDivisions[i] = 1;
                         voice.subMask[i] = 0;
+                        clearFeelCell(voice, i);
                     }
                 }
             }
@@ -151,6 +168,7 @@ export function applyLiveTake({ events = [], mode = 'overdub' } = {}) {
         } else {
             voice.selected[ev.cellIndex] = true;
         }
+        setFeelOffset(voice, cells, ev.cellIndex, ev.subSlot, ev.feelOffset ?? 0);
         if (!written.has(lane)) written.set(lane, new Map());
         const byVoice = written.get(lane);
         if (!byVoice.has(voice)) byVoice.set(voice, new Set());
@@ -183,12 +201,13 @@ export function createLiveRecorder({ getState, onCommit } = {}) {
         get recording() { return !!session; },
         get hitCount() { return session?.events.length || 0; },
 
-        start({ quantize = 1, mode = 'overdub' } = {}) {
+        start({ quantize = 1, mode = 'overdub', timing = 'quantize' } = {}) {
             const state = getState?.();
             if (!state) return false;
             session = {
                 quantize: normalizeRecordQuantize(quantize),
                 mode: normalizeRecordMode(mode),
+                timing: normalizeRecordTiming(timing),
                 events: []
             };
             return true;
@@ -213,14 +232,17 @@ export function createLiveRecorder({ getState, onCommit } = {}) {
                 phase: Number(lane.phase) || 0,
                 cycles: lane.cycles,
                 followPlayhead: true,
-                division: session.quantize
+                division: session.quantize,
+                preserveFeel: session.timing === 'feel'
             });
             if (!quantized) return null;
+            const { feelOffset = 0, ...cell } = quantized;
             const event = {
                 lane,
                 voice,
                 voiceIndex: target.voiceIndex ?? 0,
-                ...quantized
+                ...cell,
+                feelOffset
             };
             session.events.push(event);
             return event;
@@ -231,7 +253,7 @@ export function createLiveRecorder({ getState, onCommit } = {}) {
             const current = session;
             session = null;
             const summary = applyLiveTake({ events: current.events, mode: current.mode });
-            const result = { ...summary, quantize: current.quantize, mode: current.mode };
+            const result = { ...summary, quantize: current.quantize, mode: current.mode, timing: current.timing };
             onCommit?.(result);
             return result;
         },

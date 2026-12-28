@@ -569,6 +569,7 @@ function syncRecordUi() {
     }
     if (ui.recordQuantize) ui.recordQuantize.disabled = recording;
     if (ui.recordMode) ui.recordMode.disabled = recording;
+    if (ui.recordTiming) ui.recordTiming.disabled = recording;
 }
 
 /** Ensures audio and playback are running before a live take begins. */
@@ -622,7 +623,8 @@ async function toggleRecording() {
         }
         liveRecorder.start({
             quantize: ui.recordQuantize?.value,
-            mode: ui.recordMode?.value
+            mode: ui.recordMode?.value,
+            timing: ui.recordTiming?.value
         });
         syncRecordUi();
     })();

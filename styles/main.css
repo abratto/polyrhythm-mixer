@@ -5923,6 +5923,10 @@
         .step-btn.has-pulse-subdivision {
             padding-bottom: 9px;
         }
+        .step-btn.has-feel-offset {
+            outline: 1px dotted color-mix(in srgb, var(--accent-c) 78%, transparent);
+            outline-offset: -3px;
+        }
         .pulse-subticks {
             position: absolute;
             left: 4px;

@@ -550,10 +550,11 @@ async function run() {
             label: document.querySelector('#recordBtn .record-label')?.textContent,
             snapDisabled: document.getElementById('recordQuantize')?.disabled,
             modeDisabled: document.getElementById('recordMode')?.disabled,
+            timingDisabled: document.getElementById('recordTiming')?.disabled,
             body: document.body.classList.contains('live-recording')
         }));
         assert(recordingUi.live === 'true' && recordingUi.label === 'Stop' && recordingUi.snapDisabled &&
-            recordingUi.modeDisabled && recordingUi.body,
+            recordingUi.modeDisabled && recordingUi.timingDisabled && recordingUi.body,
             'Starting a recording should arm Live Keys, start playback/audio, and lock record settings.', recordingUi);
         await page.waitForFunction(() => /Beat|Cycle/.test(document.getElementById('transportReadout')?.textContent || ''));
 
@@ -567,6 +568,7 @@ async function run() {
         assert(overdubCount >= 1 && overdubCount <= 2 &&
             await page.locator('#recordQuantize').isEnabled() &&
             await page.locator('#recordMode').isEnabled() &&
+            await page.locator('#recordTiming').isEnabled() &&
             await page.locator('#recordBtn .record-label').textContent() === 'Rec',
             'Stopping a take should commit quantized overdub hits into Voice 1 and re-enable record settings.', { overdubCount });
 
@@ -653,6 +655,46 @@ async function run() {
             'A hit recorded during phrase cycle 2 should appear in phrase cycle 2.');
 
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-phrase-record-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
+
+        // Preserve feel: early/late offset is stored on the hit and survives share/restore.
+        await page.locator('#stopBtn').click();
+        const feelRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        await feelRow.locator('.rail-toggle-btn').click();
+        await feelRow.locator('.compact-clear-btn').click();
+        await feelRow.locator('.rail-toggle-btn').click();
+        await page.selectOption('#recordTiming', 'feel');
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() =>
+            document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true' &&
+            document.getElementById('playBtn')?.textContent === 'Pause');
+        await page.waitForTimeout(70);
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'false');
+        const feelRowAfter = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        const feelStep = feelRowAfter.locator('.step-btn.active').first();
+        assert(await feelRowAfter.locator('.step-btn.active').count() === 1 &&
+            await feelStep.evaluate(el => el.classList.contains('has-feel-offset')) &&
+            (await feelStep.getAttribute('title') || '').startsWith('Human feel:'),
+            'Preserve-feel recording should store a non-zero micro-timing offset on the snapped hit.',
+            await feelStep.getAttribute('title'));
+        const recordedFeelTitle = await feelStep.getAttribute('title');
+
+        await page.locator('#shareBtn').click();
+        await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
+        const feelShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
+        await page.goto(feelShareUrl, { waitUntil: 'networkidle' });
+        await waitForApp();
+        const sharedFeelRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        assert(await sharedFeelRow.locator('.step-btn.active').count() === 1 &&
+            await sharedFeelRow.locator('.step-btn.has-feel-offset').count() === 1 &&
+            await sharedFeelRow.locator('.step-btn.has-feel-offset').first().getAttribute('title') === recordedFeelTitle,
+            'Shared and restored rhythms should preserve recorded micro-timing offsets.',
+            { recordedFeelTitle });
+
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-feel-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
         // --- Voice row reordering (up/down arrows) ---
@@ -1283,7 +1325,7 @@ async function run() {
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('alans-polyrhythm-mixer-saved-rhythms') || '[]').some(item => String(item.name || '').startsWith('Regression Save ')));
 
         const savedPayload = await page.evaluate(({ key, name }) => JSON.parse(localStorage.getItem(key)).find(item => item.name === name)?.payload, { key: SAVED_RHYTHMS_KEY, name: testName });
-        assert(savedPayload?.v === 11, 'Saved rhythm should use the current payload version.', savedPayload);
+        assert(savedPayload?.v === 12, 'Saved rhythm should use the current payload version.', savedPayload);
         assert(savedPayload?.m?.masterVolume === 72, 'Saved rhythm should include Master Volume.', savedPayload?.m);
         assert(savedPayload?.p?.gl?.[1]?.v?.[0]?.o === 1, 'Saved rhythm should include the second grouping lane\'s solo state.', savedPayload?.p?.gl?.[1]);
         assert(savedPayload?.p?.gl?.[1]?.ph === 1, 'Saved rhythm should include the A voice\'s pulse offset.', savedPayload?.p?.gl?.[1]);

@@ -13,7 +13,7 @@
  */
 
 import { getActivePhraseStep } from './math.js';
-import { voicePulseDivision, subMaskAt, hasSubHit } from './pulse-detail.js';
+import { voicePulseDivision, subMaskAt, hasSubHit, getFeelOffset } from './pulse-detail.js';
 import { triggerInstrument } from './instruments.js';
 import { isAnyChannelSoloed } from './channels.js';
 
@@ -62,18 +62,20 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         lanes.master.voices.forEach((voice, vi) => {
             const ch = channels.masterVoices[vi];
             if (!ch) return;
-            // Pulse onset (slot 0)
+            // Pulse onset (slot 0), with optional recorded human-feel offset.
             if (voice.selected[masterStep]) {
-                playSingleChannel(state, ch, globalVolume, hitTime);
+                const onsetTime = hitTime + getFeelOffset(voice, masterStep, 0) * stepDuration;
+                playSingleChannel(state, ch, globalVolume, onsetTime);
             }
             // Extra cell-detail sub-hits at (cell + k/d) of this phrase cycle.
-            // Each phrase cell owns its own divisions/sub-hits.
+            // Each phrase cell owns its own divisions/sub-hits and timing offsets.
             const division = voicePulseDivision(voice, masterStep);
             if (division > 1 && stepDuration > 0) {
                 const mask = subMaskAt(voice, masterStep);
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;
-                    const subHitTime = hitTime + (k / division) * stepDuration;
+                    const subHitTime = hitTime + (k / division) * stepDuration +
+                        getFeelOffset(voice, masterStep, k) * stepDuration;
                     playSingleChannel(state, ch, globalVolume, subHitTime);
                 }
             }
@@ -97,18 +99,21 @@ function scheduleStepAudio(state, lanes, channels, stepIndex, hitTime, globalVol
         lane.voices.forEach((voice, vi) => {
             const ch = lane.voiceChannels[vi];
             if (!ch) return;
-            // Group-cell onset (slot 0)
+            const cellDuration = groupSize * stepDuration;
+            // Group-cell onset (slot 0), with optional recorded human-feel offset.
             if (voice.selected[step]) {
-                playSingleChannel(state, ch, globalVolume, hitTime);
+                const onsetTime = hitTime + getFeelOffset(voice, step, 0) * cellDuration;
+                playSingleChannel(state, ch, globalVolume, onsetTime);
             }
-            // Extra group-cell sub-hits at fractions of the whole group cell.
+            // Extra group-cell sub-hits at fractions of the whole group cell,
+            // each carrying its own recorded micro-timing offset.
             const division = voicePulseDivision(voice, detailIndex);
             if (division > 1 && stepDuration > 0) {
                 const mask = subMaskAt(voice, detailIndex);
-                const cellDuration = groupSize * stepDuration;
                 for (let k = 1; k < division; k++) {
                     if (!hasSubHit(mask, k)) continue;
-                    const subHitTime = hitTime + (k / division) * cellDuration;
+                    const subHitTime = hitTime + (k / division) * cellDuration +
+                        getFeelOffset(voice, detailIndex, k) * cellDuration;
                     playSingleChannel(state, ch, globalVolume, subHitTime);
                 }
             }

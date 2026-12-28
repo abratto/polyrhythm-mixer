@@ -20,6 +20,8 @@
  */
 
 export const MAX_PULSE_DIVISION = 8;
+/** Maximum absolute early/late offset per hit, as a fraction of its cell. */
+export const MAX_FEEL_OFFSET = 0.5;
 
 /** Coerces a subdivision count into 1..MAX_PULSE_DIVISION. */
 export function clampPulseDivision(value) {
@@ -44,7 +46,34 @@ export function clampSubMask(mask, division) {
     return (Number(mask) | 0) & allowed;
 }
 
-/** Ensures a master voice has sub-hit and pulse-division arrays for the current frame. */
+/** Signed micro-timing offset (fraction of a cell), clamped and rounded for compact storage. */
+export function clampFeelOffset(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    const clamped = Math.max(-MAX_FEEL_OFFSET, Math.min(MAX_FEEL_OFFSET, n));
+    const rounded = Math.round(clamped * 10000) / 10000;
+    return Object.is(rounded, -0) || Math.abs(rounded) < 1e-6 ? 0 : rounded;
+}
+
+/** Ensures a voice's sparse per-cell timing-offset array matches the cell count. */
+export function ensureVoiceFeelOffsets(voice, cells) {
+    if (!voice) return voice;
+    const count = Math.max(0, cells || 0);
+    if (!Array.isArray(voice.feelOffsets)) voice.feelOffsets = new Array(count).fill(null);
+    if (voice.feelOffsets.length !== count) {
+        const prev = voice.feelOffsets;
+        const next = new Array(count).fill(null);
+        const copy = Math.min(prev.length, count);
+        for (let i = 0; i < copy; i++) {
+            const entry = prev[i];
+            next[i] = entry && typeof entry === 'object' ? { ...entry } : null;
+        }
+        voice.feelOffsets = next;
+    }
+    return voice;
+}
+
+/** Ensures a master voice has sub-hit, pulse-division, and timing-offset arrays. */
 export function ensureVoicePulseDetail(voice, mainTeeth) {
     if (!voice) return voice;
     const teeth = Math.max(0, mainTeeth || 0);
@@ -60,10 +89,137 @@ export function ensureVoicePulseDetail(voice, mainTeeth) {
         voice.subMask = new Array(teeth);
         for (let i = 0; i < teeth; i++) voice.subMask[i] = Number(prevMask[i]) | 0;
     }
+    ensureVoiceFeelOffsets(voice, teeth);
     for (let p = 0; p < teeth; p++) {
         const d = clampPulseDivision(voice.pulseDivisions[p]);
         voice.pulseDivisions[p] = d;
         voice.subMask[p] = clampSubMask(voice.subMask[p], d);
+        pruneFeelCellForDivision(voice, p, d);
+    }
+    return voice;
+}
+
+/** Signed micro-timing offset for one hit slot; 0 when none is stored. */
+export function getFeelOffset(voice, cellIndex, slot = 0) {
+    const arr = voice?.feelOffsets;
+    if (!Array.isArray(arr) || !arr.length) return 0;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const entry = arr[i];
+    if (!entry || typeof entry !== 'object') return 0;
+    return clampFeelOffset(entry[slot]);
+}
+
+/** True when a cell has any non-zero timing offset. */
+export function hasFeelOffsetsInCell(voice, cellIndex) {
+    const arr = voice?.feelOffsets;
+    if (!Array.isArray(arr) || !arr.length) return false;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const entry = arr[i];
+    if (!entry || typeof entry !== 'object') return false;
+    return Object.keys(entry).some(key => clampFeelOffset(entry[key]) !== 0);
+}
+
+/** Stores (or clears, when offset is 0) the timing offset for one hit slot. */
+export function setFeelOffset(voice, cells, cellIndex, slot, offset) {
+    if (!voice || !Number.isInteger(slot) || slot < 0) return;
+    ensureVoiceFeelOffsets(voice, cells);
+    const arr = voice.feelOffsets;
+    if (!arr.length) return;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const value = clampFeelOffset(offset);
+    const entry = arr[i] && typeof arr[i] === 'object' ? arr[i] : {};
+    if (!value) {
+        delete entry[slot];
+        arr[i] = Object.keys(entry).length ? entry : null;
+        return;
+    }
+    entry[slot] = value;
+    arr[i] = entry;
+}
+
+/** Clears one hit slot's timing offset (e.g. when that hit is switched off). */
+export function clearFeelSlot(voice, cellIndex, slot = 0) {
+    if (!voice || !Array.isArray(voice.feelOffsets) || !voice.feelOffsets.length) return;
+    const arr = voice.feelOffsets;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const entry = arr[i];
+    if (!entry || typeof entry !== 'object') return;
+    delete entry[slot];
+    if (!Object.keys(entry).length) arr[i] = null;
+}
+
+/** Clears all timing offsets in one phrase cell. */
+export function clearFeelCell(voice, cellIndex) {
+    if (!voice || !Array.isArray(voice.feelOffsets) || !voice.feelOffsets.length) return;
+    const arr = voice.feelOffsets;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    arr[i] = null;
+}
+
+/** Clears every timing offset in a voice, preserving array length. */
+export function clearAllFeelOffsets(voice) {
+    if (!voice) return;
+    if (!Array.isArray(voice.feelOffsets)) voice.feelOffsets = [];
+    else voice.feelOffsets.fill(null);
+}
+
+/** Removes timing offsets for sub-slots that no longer exist after a division change. */
+export function pruneFeelCellForDivision(voice, cellIndex, division) {
+    const arr = voice?.feelOffsets;
+    if (!Array.isArray(arr) || !arr.length) return;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const entry = arr[i];
+    if (!entry || typeof entry !== 'object') return;
+    const d = clampPulseDivision(division);
+    for (const key of Object.keys(entry)) {
+        const slot = Number(key);
+        if (!Number.isInteger(slot) || slot < 0 || (slot > 0 && slot >= d)) delete entry[slot];
+    }
+    if (!Object.keys(entry).length) arr[i] = null;
+}
+
+/** Remaps existing sub-hit timing offsets when a cell's division changes. */
+export function remapFeelCellForDivision(voice, cellIndex, fromDivision, toDivision) {
+    const arr = voice?.feelOffsets;
+    if (!Array.isArray(arr) || !arr.length) return;
+    const fromD = clampPulseDivision(fromDivision);
+    const toD = clampPulseDivision(toDivision);
+    if (fromD === toD) return;
+    const i = ((cellIndex % arr.length) + arr.length) % arr.length;
+    const entry = arr[i];
+    if (!entry || typeof entry !== 'object') return;
+    const next = {};
+    if (Number.isFinite(entry[0]) && clampFeelOffset(entry[0])) next[0] = clampFeelOffset(entry[0]);
+    for (const key of Object.keys(entry)) {
+        const slot = Number(key);
+        if (!Number.isInteger(slot) || slot <= 0 || slot >= fromD) continue;
+        const offset = clampFeelOffset(entry[slot]);
+        if (!offset) continue;
+        const mapped = Math.round((slot * toD) / fromD);
+        if (mapped > 0 && mapped < toD) next[mapped] = offset;
+    }
+    arr[i] = Object.keys(next).length ? next : null;
+}
+
+/** Restores a sparse list of `[cellIndex, slot, offset]` triples from a payload. */
+export function restoreFeelOffsets(voice, cells, entries) {
+    if (!voice || !Array.isArray(entries)) return voice;
+    ensureVoiceFeelOffsets(voice, cells);
+    const count = voice.feelOffsets.length;
+    for (const item of entries) {
+        if (!Array.isArray(item) || item.length < 3) continue;
+        const cellIndex = Number(item[0]);
+        const slot = Number(item[1]);
+        const offset = clampFeelOffset(item[2]);
+        if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= count) continue;
+        if (!Number.isInteger(slot) || slot < 0 || slot >= voicePulseDivision(voice, cellIndex)) continue;
+        if (slot === 0) {
+            if (!voice.selected?.[cellIndex]) continue;
+        } else if (!hasSubHit(voice.subMask?.[cellIndex] || 0, slot)) {
+            continue;
+        }
+        if (!offset) continue;
+        setFeelOffset(voice, count, cellIndex, slot, offset);
     }
     return voice;
 }
@@ -77,6 +233,8 @@ export function clearVoiceCellDetail(voice, mainTeeth, pulseIndex) {
     const i = ((pulseIndex % teeth) + teeth) % teeth;
     voice.pulseDivisions[i] = 1;
     voice.subMask[i] = 0;
+    // Clear sub-hit offsets but keep any feel offset on the cell onset.
+    pruneFeelCellForDivision(voice, i, 1);
     return voice;
 }
 
@@ -86,6 +244,7 @@ export function resetVoicePulseDetail(voice, mainTeeth) {
     const teeth = Math.max(0, mainTeeth || 0);
     voice.pulseDivisions = new Array(teeth).fill(1);
     voice.subMask = new Array(teeth).fill(0);
+    voice.feelOffsets = new Array(teeth).fill(null);
     return voice;
 }
 
@@ -103,6 +262,7 @@ export function applyVoicePulseDivision(voice, cellCount, division, start = 0, c
     for (let p = from; p < to; p++) {
         voice.pulseDivisions[p] = d;
         voice.subMask[p] = clampSubMask(voice.subMask[p], d);
+        pruneFeelCellForDivision(voice, p, d);
     }
     return voice;
 }
@@ -147,6 +307,7 @@ export function writePulseCell(voice, mainTeeth, pulseIndex, cell) {
     const division = clampPulseDivision(cell.division);
     voice.pulseDivisions[i] = division;
     voice.subMask[i] = clampSubMask(cell.subMask, division);
+    clearFeelCell(voice, i);
 }
 
 /** Repeats one captured cell's division and sub-hit mask across every pulse of
@@ -158,6 +319,7 @@ export function writePulseCellToAll(voice, mainTeeth, cell) {
     const mask = clampSubMask(cell.subMask, division);
     voice.pulseDivisions.fill(division);
     voice.subMask.fill(mask);
+    clearAllFeelOffsets(voice);
 }
 
 /** Number of active slots in a captured cell (onset + extra sub-hits). */

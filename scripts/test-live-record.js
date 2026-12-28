@@ -8,6 +8,10 @@ import {
     applyLiveTake,
     createLiveRecorder
 } from './live-record.js';
+import {
+    getFeelOffset, setFeelOffset, clampFeelOffset, remapFeelCellForDivision,
+    pruneFeelCellForDivision
+} from './pulse-detail.js';
 
 // Voice-cell snapping (nearest group cell).
 assert.deepEqual(
@@ -205,6 +209,116 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(recorder.recording, false);
     assert.equal(recorder.finish(), null);
     assert.deepEqual(voice.selected, [false, false]);
+}
+
+// Preserve-feel quantization keeps the signed residual of the nearest snapped slot.
+{
+    const cellHit = quantizeToLaneGrid({
+        pulseFloat: 2.4, frameTeeth: 12, groupCount: 6, preserveFeel: true
+    });
+    assert.equal(cellHit.cellIndex, 1);
+    assert.equal(cellHit.feelOffset, 0.2);
+    const subHit = quantizeToLaneGrid({
+        pulseFloat: 2.4, frameTeeth: 12, groupCount: 6, division: 4, preserveFeel: true
+    });
+    assert.equal(subHit.cellIndex, 1);
+    assert.equal(subHit.subSlot, 1);
+    assert.equal(subHit.feelOffset, -0.05);
+    const quantized = quantizeToLaneGrid({ pulseFloat: 2.4, frameTeeth: 12, groupCount: 6 });
+    assert.equal('feelOffset' in quantized, false);
+}
+
+// Recorder timing=feel stores micro-timing offsets; timing=quantize clears them for touched slots.
+{
+    const lane = { id: 4, groupCount: 6, cycles: 1, phase: 0, cycleKey: 'g', count: () => 6 };
+    const voice = {
+        selected: new Array(6).fill(false),
+        pulseDivisions: new Array(6).fill(1),
+        subMask: new Array(6).fill(0),
+        feelOffsets: new Array(6).fill(null)
+    };
+    const state = {
+        tempo: 120, mainTeeth: 12, audioStartTime: 0,
+        audioCtx: { currentTime: 0.4 },
+        followPlayhead: { g: true }, visibleCycle: { g: 0 }
+    };
+    const recorder = createLiveRecorder({ getState: () => state });
+    // pulseFloat = 0.4 / (1/6) = 2.4 -> rawCell 1.2 in a 6-group lane; cell 1 + 0.2 offset.
+    recorder.start({ quantize: 1, mode: 'overdub', timing: 'feel' });
+    const event = recorder.recordHit({ lane, voice, voiceIndex: 0 }, 0.4);
+    assert.equal(event.feelOffset, 0.2);
+    recorder.finish();
+    assert.equal(voice.selected[1], true);
+    assert.equal(getFeelOffset(voice, 1, 0), 0.2);
+    assert.equal(getFeelOffset(voice, 0, 0), 0);
+
+    recorder.start({ quantize: 1, mode: 'overdub', timing: 'quantize' });
+    const quantizedEvent = recorder.recordHit({ lane, voice, voiceIndex: 0 }, 0.4);
+    assert.equal(quantizedEvent.feelOffset, 0);
+    recorder.finish();
+    assert.equal(getFeelOffset(voice, 1, 0), 0);
+    assert.equal(voice.feelOffsets[1], null);
+}
+
+// Sub-hit feel offsets + remapping/pruning helpers.
+{
+    const lane = { id: 5, groupCount: 6, cycles: 1, phase: 0, cycleKey: 'g', count: () => 6 };
+    const voice = {
+        selected: new Array(6).fill(false),
+        pulseDivisions: new Array(6).fill(1),
+        subMask: new Array(6).fill(0),
+        feelOffsets: new Array(6).fill(null)
+    };
+    const state = {
+        tempo: 120, mainTeeth: 12, audioStartTime: 0,
+        audioCtx: { currentTime: 0.4 },
+        followPlayhead: { g: true }, visibleCycle: { g: 0 }
+    };
+    const recorder = createLiveRecorder({ getState: () => state });
+    recorder.start({ quantize: 4, mode: 'overdub', timing: 'feel' });
+    recorder.recordHit({ lane, voice, voiceIndex: 0 }, 0.4);
+    recorder.finish();
+    assert.equal(voice.pulseDivisions[1], 4);
+    assert.equal(voice.subMask[1], 1 << 1);
+    assert.equal(getFeelOffset(voice, 1, 1), -0.05);
+
+    // A sub-hit offset moves with its slot when division is coarse-mapped.
+    setFeelOffset(voice, 6, 0, 2, 0.1);
+    remapFeelCellForDivision(voice, 0, 4, 2);
+    assert.equal(getFeelOffset(voice, 0, 1), 0.1);
+    assert.equal(getFeelOffset(voice, 0, 2), 0);
+    pruneFeelCellForDivision(voice, 0, 1);
+    assert.equal(getFeelOffset(voice, 0, 1), 0);
+
+    assert.equal(clampFeelOffset(2), 0.5);
+    assert.equal(clampFeelOffset(-2), -0.5);
+    assert.equal(clampFeelOffset(0), 0);
+}
+
+// Overdub leaves untouched cells' feel offsets intact; replace clears the touched cycle.
+{
+    const lane = { groupCount: 2, cycles: 2, count: () => 4 };
+    const voice = {
+        selected: [true, true, false, true],
+        pulseDivisions: [1, 1, 1, 1],
+        subMask: [0, 0, 0, 0],
+        feelOffsets: [{ 0: 0.1 }, { 0: 0.2 }, null, { 0: -0.15 }]
+    };
+    applyLiveTake({
+        mode: 'overdub',
+        events: [{ lane, voice, cellIndex: 3, cycleIndex: 1, subSlot: 0, division: 1, feelOffset: 0.05 }]
+    });
+    assert.equal(getFeelOffset(voice, 0, 0), 0.1);
+    assert.equal(getFeelOffset(voice, 1, 0), 0.2);
+    assert.equal(getFeelOffset(voice, 3, 0), 0.05);
+
+    applyLiveTake({
+        mode: 'replace',
+        events: [{ lane, voice, cellIndex: 2, cycleIndex: 1, subSlot: 0, division: 1, feelOffset: -0.1 }]
+    });
+    assert.equal(getFeelOffset(voice, 0, 0), 0.1, 'untouched cycle keeps its offsets');
+    assert.equal(getFeelOffset(voice, 2, 0), -0.1);
+    assert.equal(getFeelOffset(voice, 3, 0), 0, 'replace clears offsets in the touched cycle');
 }
 
 console.log('Live recording checks passed.');

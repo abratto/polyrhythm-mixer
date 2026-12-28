@@ -58,6 +58,7 @@ function makeVoice() {
         selected: [],
         pulseDivisions: [], // per-phrase-cell subdivision counts (one per group per cycle)
         subMask: [], // per-phrase-cell sub-hit bitmasks
+        feelOffsets: [], // sparse per-phrase-cell micro-timing offsets (slot -> fraction of cell)
         buttons: [],
         nudgeOffset: 0,
         channel: null,

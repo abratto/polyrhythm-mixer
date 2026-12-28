@@ -5,25 +5,29 @@
  * can share their configurations. Supports versioned payloads with automatic
  * migration from older formats, and fails silently on invalid data.
  *
- * Payload structure (v11):
- *   { v: 11, m: { A, B, masterPhrase, ... }, p: { m: [], gl: [voiceLane...] }, c: { driver, ... } }
+ * Payload structure (v12):
+ *   { v: 12, m: { A, B, masterPhrase, ... }, p: { m: [], gl: [voiceLane...] }, c: { driver, ... } }
  *
  * v10 retired the fixed Master lane: every sequenced voice is a grouping-lane
  * entry in `p.gl` (linked 'P' for the pulse-grid voice, 'A'/'B' for meters,
  * null for user voices). Old `p.m` master voices migrate into a linked P lane.
  * v11 stores voice `pd` (subdivision counts) and `sm` (sub-hit bitmasks) per
  * phrase cell (`groupCount * cycles` entries), so each phrase cycle keeps its
- * own subdivision pattern. v10's per-cycle-cell arrays are repeated across the
- * lane's cycles during migration. Older payloads load with all cells atomic.
- * Migration: v0-v10 payloads are automatically converted to v11 on load.
+ * own subdivision pattern. v12 adds optional sparse `ft` triples
+ * `[cellIndex, slot, offset]` for recorded micro-timing offsets (fractions of a
+ * cell). Older payloads load with zero offsets.
+ * Migration: v0-v11 payloads are automatically converted to v12 on load.
  * Future versions (v > current) are rejected.
  */
 
 import { lcm } from './math.js';
 import { serializeGroupingLanes, restoreGroupingLanes } from './grouping-lanes.js';
-import { clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail, resetVoicePulseDetail } from './pulse-detail.js';
+import {
+    clampPulseDivision, clampSubMask, voicePulseDivision, ensureVoicePulseDetail,
+    resetVoicePulseDetail, clampFeelOffset, restoreFeelOffsets
+} from './pulse-detail.js';
 
-const SHARE_VERSION = 11;
+const SHARE_VERSION = 12;
 
 // Meter values accepted on restore. Keep in sync with the #rhythmA / #rhythmB
 // option lists in index.html so shared/saved rhythms don't silently downgrade
@@ -173,6 +177,19 @@ function serializeVoice(voice, channel) {
     }
     if (Array.isArray(voice.subMask) && voice.subMask.some(mask => (Number(mask) | 0) !== 0)) {
         serialized.sm = voice.subMask.map(mask => Number(mask) | 0);
+    }
+    if (Array.isArray(voice.feelOffsets)) {
+        const feel = [];
+        voice.feelOffsets.forEach((entry, cellIndex) => {
+            if (!entry || typeof entry !== 'object') return;
+            for (const key of Object.keys(entry)) {
+                const slot = Number(key);
+                const offset = clampFeelOffset(entry[key]);
+                if (!Number.isInteger(slot) || slot < 0 || !offset) continue;
+                feel.push([cellIndex, slot, offset]);
+            }
+        });
+        if (feel.length) serialized.ft = feel;
     }
 
     return serialized;
@@ -536,6 +553,12 @@ function migrateV10toV11(payload) {
     return payload;
 }
 
+/** v11 → v12: optional voice micro-timing offsets (`ft`); no data rewrite needed. */
+function migrateV11toV12(payload) {
+    payload.v = 12;
+    return payload;
+}
+
 /**
  * Runs the appropriate migration functions based on the payload version.
  * Throws if the payload is invalid or from a future (unsupported) version.
@@ -593,6 +616,11 @@ export function migratePayload(payload) {
     // v10 → v11 (per-cell detail becomes per phrase cell)
     if (payload.v === 10) {
         payload = migrateV10toV11(payload);
+    }
+
+    // v11 → v12 (optional human-feel micro-timing offsets)
+    if (payload.v === 11) {
+        payload = migrateV11toV12(payload);
     }
 
     // Reject payloads from future versions
@@ -718,6 +746,7 @@ function restoreFromPayload(payload, deps) {
                          voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
                      });
                  }
+                 if (Array.isArray(vd.ft)) restoreFeelOffsets(voice, phraseCells, vd.ft);
                  voice.nudgeOffset = clampInteger(vd.n, 0, Math.max(0, voice.selected.length - 1)) ?? 0;
                  lane.voices.push(voice);
              });
@@ -744,6 +773,7 @@ function restoreFromPayload(payload, deps) {
                         voice.subMask[i] = clampSubMask(mask, voicePulseDivision(voice, i));
                     });
                 }
+                if (Array.isArray(vd.ft)) restoreFeelOffsets(voice, phraseCells, vd.ft);
                 voice.nudgeOffset = clampInteger(vd.n, 0, Math.max(0, voice.selected.length - 1)) ?? 0;
                 const ch = voice.channel;
                 if (ch) {

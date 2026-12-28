@@ -17,7 +17,8 @@ import { clearProjectionForLane, isVoiceProjected, laneProjectionKey, toggleProj
 import {
     MAX_PULSE_DIVISION, clampPulseDivision, clampSubMask, voicePulseDivision,
     ensureVoicePulseDetail, resetVoicePulseDetail, clearVoiceCellDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
-    subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, countPulseCellHits
+    subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, countPulseCellHits,
+    clearFeelSlot, clearAllFeelOffsets, pruneFeelCellForDivision, hasFeelOffsetsInCell, getFeelOffset, clearFeelCell
 } from './pulse-detail.js';
 
 /**
@@ -93,12 +94,34 @@ if (mobileEditorMedia) {
     });
 }
 
-function setStepValue(arr, i, val, btn) {
+function setStepValue(arr, i, val, btn, voice = null) {
     arr[i] = val;
+    if (!val && voice) clearFeelSlot(voice, i, 0);
     if (btn) {
         btn.classList.toggle('active', val);
         btn.setAttribute('aria-pressed', String(val));
+        if (voice) updateFeelIndicator(btn, voice, i);
     }
+}
+
+function updateFeelIndicator(btn, voice, cellIndex) {
+    if (!btn) return;
+    const has = hasFeelOffsetsInCell(voice, cellIndex);
+    btn.classList.toggle('has-feel-offset', has);
+    if (!has) {
+        if ((btn.title || '').startsWith('Human feel')) btn.removeAttribute('title');
+        return;
+    }
+    const d = voicePulseDivision(voice, cellIndex);
+    const parts = [];
+    for (let slot = 0; slot < d; slot++) {
+        if (slot > 0 && !hasSubHit(subMaskAt(voice, cellIndex), slot)) continue;
+        const offset = getFeelOffset(voice, cellIndex, slot);
+        if (!offset) continue;
+        const pct = Math.round(Math.abs(offset) * 100);
+        parts.push(`${slot === 0 ? 'onset' : `+${slot}/${d}`} ${offset < 0 ? 'early' : 'late'} ${pct}% of cell`);
+    }
+    btn.title = parts.length ? `Human feel: ${parts.join(', ')}` : 'Human feel timing offset';
 }
 
 /**
@@ -138,19 +161,19 @@ function attachStepHandlers(btn, lane, voice, index) {
         const val = !arr[index];
         _activeDrag = { lane, value: val, anchorIndex: index };
         lane._anchorIndex = index;
-        setStepValue(arr, index, val, btn);
+        setStepValue(arr, index, val, btn, voice);
     };
 
     btn.onpointerenter = (e) => {
         if (!_activeDrag || _activeDrag.lane !== lane) return;
         if (e.buttons === 0) { _activeDrag = null; return; }
-        setStepValue(getArr(), index, _activeDrag.value, btn);
+        setStepValue(getArr(), index, _activeDrag.value, btn, voice);
     };
 
     btn.oncontextmenu = (e) => {
         e.preventDefault();
         if (supportsCellDetail(lane) && _pulseDetailEditing) return;
-        setStepValue(getArr(), index, false, btn);
+        setStepValue(getArr(), index, false, btn, voice);
     };
 }
 
@@ -179,6 +202,7 @@ function createVoice() {
         selected: [],
         pulseDivisions: [], // per-pulse subdivision counts (master lane only)
         subMask: [], // per-pulse sub-hit bitmasks (master lane only)
+        feelOffsets: [], // sparse per-cell micro-timing offsets (slot -> fraction of cell)
         buttons: [],
         nudgeOffset: 0,
         channel: null // populated by audio.js when voice is added
@@ -205,6 +229,9 @@ function rotateVoiceDetail(voice, steps) {
     }
     if (Array.isArray(voice.pulseDivisions) && voice.pulseDivisions.length) {
         rotatePatternBy(voice.pulseDivisions, steps);
+    }
+    if (Array.isArray(voice.feelOffsets) && voice.feelOffsets.length) {
+        rotatePatternBy(voice.feelOffsets, steps);
     }
 }
 
@@ -418,6 +445,9 @@ function copyCyclePattern(voice, cycleLength, skipBefore = 0) {
         for (let dest = src + cycleLength; dest < total; dest += cycleLength) {
             if (dest < skipBefore) continue;
             voice.selected[dest] = voice.selected[src];
+            if (Array.isArray(voice.feelOffsets) && voice.feelOffsets[src] && typeof voice.feelOffsets[src] === 'object') {
+                voice.feelOffsets[dest] = { ...voice.feelOffsets[src] };
+            }
         }
     }
 }
@@ -577,6 +607,7 @@ function createStepButton(lane, voice, i, actualIndex, state = null) {
 
     applyGroupClasses(btn, lane, i);
     if (voice.selected[actualIndex]) btn.classList.add('active');
+    updateFeelIndicator(btn, voice, actualIndex);
     if (supportsCellDetail(lane) && state) {
         const count = laneCellDetailSpec(lane, state).count;
         const pulse = ((actualIndex % count) + count) % count;
@@ -1071,6 +1102,7 @@ export function updateVoiceStepsForCycle(lane, state) {
             const active = !!voice.selected[actualIndex];
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', String(active));
+            updateFeelIndicator(btn, voice, actualIndex);
             // Cell detail is per phrase cycle, so refresh this cycle's sub-ticks
             // (including removing detail that belongs to another cycle).
             btn.querySelectorAll('.pulse-subticks').forEach(el => el.remove());
@@ -1595,6 +1627,7 @@ function buildPulseEditor(lane, state) {
             ensureVoicePulseDetail(voice, detailCells);
             voice.pulseDivisions[liveIndex] = clampPulseDivision(n);
             voice.subMask[liveIndex] = clampSubMask(voice.subMask[liveIndex], voice.pulseDivisions[liveIndex]);
+            pruneFeelCellForDivision(voice, liveIndex, voice.pulseDivisions[liveIndex]);
             buildMultiVoiceLane(lane, state);
         });
         divisionGroup.appendChild(btn);
@@ -1753,6 +1786,7 @@ function buildPulseEditor(lane, state) {
                 );
                 on = hasSubHit(voice.subMask[liveIndex], k);
             }
+            if (!on) clearFeelSlot(voice, liveIndex, k);
             btn.classList.toggle('active', on);
             btn.setAttribute('aria-pressed', String(on));
             // Reflect the change on the matching master-lane pulse button
@@ -1765,6 +1799,7 @@ function buildPulseEditor(lane, state) {
                 }
                 const ticks = stepBtn.querySelectorAll('.pulse-subtick');
                 if (ticks[k]) ticks[k].classList.toggle('is-hit', on);
+                updateFeelIndicator(stepBtn, voice, liveIndex);
             }
         });
         slots.appendChild(btn);
@@ -2484,6 +2519,7 @@ export function wireLaneClearButtons(lanes, state) {
                         v.selected.fill(false);
                         if (Array.isArray(v.subMask)) v.subMask.fill(0);
                         if (Array.isArray(v.pulseDivisions)) v.pulseDivisions.fill(1);
+                        clearAllFeelOffsets(v);
                         v.nudgeOffset = 0;
                     });
                 } else {
@@ -2502,6 +2538,7 @@ function randomizeLane(lane, state) {
             for (let i = 0; i < v.selected.length; i++) v.selected[i] = Math.random() < 0.4;
             if (Array.isArray(v.subMask)) v.subMask.fill(0);
             if (Array.isArray(v.pulseDivisions)) v.pulseDivisions.fill(1);
+            clearAllFeelOffsets(v);
         });
     } else {
         for (let i = 0; i < lane.selected.length; i++) lane.selected[i] = Math.random() < 0.4;
@@ -2516,6 +2553,7 @@ function reverseLane(lane, state) {
             v.selected.reverse();
             if (Array.isArray(v.subMask)) v.subMask.reverse();
             if (Array.isArray(v.pulseDivisions)) v.pulseDivisions.reverse();
+            if (Array.isArray(v.feelOffsets)) v.feelOffsets.reverse();
         });
     } else lane.selected.reverse();
     buildLane(lane, state);
@@ -2526,6 +2564,7 @@ function randomizeVoice(lane, voice, state) {
     for (let i = 0; i < voice.selected.length; i++) voice.selected[i] = Math.random() < 0.4;
     if (Array.isArray(voice.subMask)) voice.subMask.fill(0);
     if (Array.isArray(voice.pulseDivisions)) voice.pulseDivisions.fill(1);
+    clearAllFeelOffsets(voice);
     buildLane(lane, state);
 }
 
@@ -2534,6 +2573,7 @@ function reverseVoice(lane, voice, state) {
     voice.selected.reverse();
     if (Array.isArray(voice.subMask)) voice.subMask.reverse();
     if (Array.isArray(voice.pulseDivisions)) voice.pulseDivisions.reverse();
+    if (Array.isArray(voice.feelOffsets)) voice.feelOffsets.reverse();
     buildLane(lane, state);
 }
 
@@ -2542,17 +2582,24 @@ function clearVoice(lane, voice, state) {
     voice.selected.fill(false);
     if (Array.isArray(voice.subMask)) voice.subMask.fill(0);
     if (Array.isArray(voice.pulseDivisions)) voice.pulseDivisions.fill(1);
+    clearAllFeelOffsets(voice);
     buildLane(lane, state);
 }
 
 /** Single-voice clipboard for per-voice copy/paste. */
 let _voiceClipboard = null;
 
+function cloneFeelOffsets(offsets) {
+    if (!Array.isArray(offsets)) return null;
+    return offsets.map(entry => entry && typeof entry === 'object' ? { ...entry } : null);
+}
+
 function copyVoice(voice) {
     _voiceClipboard = {
         selected: [...voice.selected],
         pulseDivisions: Array.isArray(voice.pulseDivisions) ? [...voice.pulseDivisions] : null,
-        subMask: Array.isArray(voice.subMask) ? [...voice.subMask] : null
+        subMask: Array.isArray(voice.subMask) ? [...voice.subMask] : null,
+        feelOffsets: cloneFeelOffsets(voice.feelOffsets)
     };
 }
 
@@ -2575,6 +2622,15 @@ function pasteVoice(lane, voice, state) {
     for (let i = 0; i < len; i++) dst[i] = src[i];
     pasteArray(voice.pulseDivisions, _voiceClipboard.pulseDivisions, 1);
     pasteArray(voice.subMask, _voiceClipboard.subMask, 0);
+    if (Array.isArray(voice.feelOffsets)) {
+        const srcOffsets = _voiceClipboard.feelOffsets;
+        for (let i = 0; i < voice.feelOffsets.length; i++) {
+            const entry = Array.isArray(srcOffsets) && srcOffsets[i] && typeof srcOffsets[i] === 'object'
+                ? { ...srcOffsets[i] }
+                : null;
+            voice.feelOffsets[i] = entry;
+        }
+    }
     buildLane(lane, state);
 }
 
