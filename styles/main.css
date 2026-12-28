@@ -3059,31 +3059,38 @@
 
         /* ---- African-diaspora flag themes ---- */
 
-        /* Ghana — red, gold, green. */
+        /* Ghana — red, gold, green, with a black-star accent.
+           Horizontal flag bands run through the page background while
+           panels stay near-black so gold/green accents read clearly. */
         body[data-theme="ghana"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #ce1126 45%, #050508) 0%, color-mix(in srgb, #ce1126 22%, #050508) 56%, #050508 100%);
-            --fg: #f2e4e5;
-            --panel-bg: color-mix(in srgb, #ce1126 24%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #ce1126 48%, #1a1a22);
-            --panel-fg: #f2e4e5;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 32%, #0a0a0e), color-mix(in srgb, #ce1126 22%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #ce1126 52%, #1a1a22);
-            --btn-fg: #f2e4e5;
+            --bg: linear-gradient(180deg,
+                color-mix(in srgb, #ce1126 34%, #060406) 0%,
+                color-mix(in srgb, #ce1126 15%, #060406) 34%,
+                color-mix(in srgb, #fcd116 10%, #080706) 50%,
+                color-mix(in srgb, #006b3f 28%, #050505) 76%,
+                color-mix(in srgb, #006b3f 12%, #050505) 100%);
+            --fg: #f8eee6;
+            --panel-bg: color-mix(in srgb, #fcd116 5%, #0b0908);
+            --panel-border: color-mix(in srgb, #fcd116 30%, #1f1a1a);
+            --panel-fg: #f8eee6;
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 20%, #0d0a09), color-mix(in srgb, #006b3f 14%, #0b0908));
+            --btn-border: color-mix(in srgb, #fcd116 30%, #2b2820);
+            --btn-fg: #f8eee6;
             --btn-active-bg: #ce1126;
             --btn-active-border: #fcd116;
             --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 32%, #0a0a0e), color-mix(in srgb, #ce1126 22%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #ce1126 52%, #1a1a22);
-            --chip-fg: #f2e4e5;
-            --input-bg: color-mix(in srgb, #ce1126 22%, #0a0a0e);
-            --input-border: color-mix(in srgb, #ce1126 48%, #1a1a22);
-            --input-fg: #f2e4e5;
-            --step-bg: color-mix(in srgb, #ce1126 22%, #0a0a0e);
-            --step-border: color-mix(in srgb, #ce1126 48%, #1a1a22);
-            --step-fg: color-mix(in srgb, #ce1126 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #fcd116 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #fcd116 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #fcd116 12%, transparent);
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 20%, #0d0a09), color-mix(in srgb, #006b3f 14%, #0b0908));
+            --chip-border: color-mix(in srgb, #fcd116 30%, #2b2820);
+            --chip-fg: #f8eee6;
+            --input-bg: color-mix(in srgb, #ce1126 12%, #0b0908);
+            --input-border: color-mix(in srgb, #fcd116 26%, #2b2820);
+            --input-fg: #f8eee6;
+            --step-bg: color-mix(in srgb, #006b3f 9%, #0b0908);
+            --step-border: color-mix(in srgb, #fcd116 22%, #2b2b22);
+            --step-fg: color-mix(in srgb, #fcd116 8%, #91918e);
+            --beat-mark: color-mix(in srgb, #fcd116 82%, #ffffff);
+            --bar-mark: color-mix(in srgb, #fcd116 64%, #ffffff);
+            --step-alt: color-mix(in srgb, #fcd116 11%, transparent);
             --accent-a: #ce1126; --accent-a-fg: #ffffff;
             --accent-b: #fcd116; --accent-b-fg: #000000;
             --accent-c: #006b3f; --accent-c-fg: #ffffff;
@@ -3092,265 +3099,313 @@
             --current: #fcd116;
             --glane-1: #ce1126;
             --glane-2: #fcd116;
-            --glane-3: #006b3f;
-            --glane-4: color-mix(in srgb, #ce1126 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #fcd116 50%, #ffffff);
-            --glane-6: color-mix(in srgb, #006b3f 50%, #ffffff);
-            --glane-7: color-mix(in srgb, #ce1126 65%, #000000);
-            --glane-8: color-mix(in srgb, #fcd116 65%, #000000);
-            --title-gradient: linear-gradient(to right, #ce1126, #fcd116, #006b3f);
+            --glane-3: #2fa56e;
+            --glane-4: color-mix(in srgb, #ce1126 56%, #ffffff);
+            --glane-5: color-mix(in srgb, #fcd116 58%, #ffffff);
+            --glane-6: color-mix(in srgb, #006b3f 52%, #ffffff);
+            --glane-7: color-mix(in srgb, #ce1126 68%, #000000);
+            --glane-8: color-mix(in srgb, #fcd116 58%, #006b3f);
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #ce1126 62%, #ffffff),
+                #fcd116,
+                color-mix(in srgb, #006b3f 55%, #ffffff));
         }
 
-        /* Cuba — blue, white, red. */
+        /* Cuba — blue stripes, white star, red triangle. The background carries
+           a red hoist wedge over deep navy; panels stay navy with pale borders. */
         body[data-theme="cuba"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #002a8f 45%, #050508) 0%, color-mix(in srgb, #002a8f 22%, #050508) 56%, #050508 100%);
+            --bg: linear-gradient(118deg, color-mix(in srgb, #cf142b 36%, #060508) 0 22%, transparent 22.6%),
+                radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #002a8f 50%, #050508) 0%, color-mix(in srgb, #002a8f 24%, #050508) 56%, #050508 100%);
             --fg: #e8ecf8;
-            --panel-bg: color-mix(in srgb, #002a8f 26%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #002a8f 52%, #1a1a22);
+            --panel-bg: color-mix(in srgb, #002a8f 18%, #070b14);
+            --panel-border: color-mix(in srgb, #dfe6ff 24%, #1a2544);
             --panel-fg: #e8ecf8;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #002a8f 34%, #0a0a0e), color-mix(in srgb, #002a8f 24%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #002a8f 55%, #1a1a22);
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #002a8f 30%, #0b1020), color-mix(in srgb, #002a8f 18%, #090d18));
+            --btn-border: color-mix(in srgb, #cbd6ff 24%, #24356e);
             --btn-fg: #e8ecf8;
             --btn-active-bg: #cf142b;
             --btn-active-border: #ffffff;
             --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #002a8f 34%, #0a0a0e), color-mix(in srgb, #002a8f 24%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #002a8f 55%, #1a1a22);
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #002a8f 30%, #0b1020), color-mix(in srgb, #002a8f 18%, #090d18));
+            --chip-border: color-mix(in srgb, #cbd6ff 24%, #24356e);
             --chip-fg: #e8ecf8;
-            --input-bg: color-mix(in srgb, #002a8f 24%, #0a0a0e);
-            --input-border: color-mix(in srgb, #002a8f 52%, #1a1a22);
+            --input-bg: color-mix(in srgb, #002a8f 20%, #0a0f1c);
+            --input-border: color-mix(in srgb, #b9c6ff 26%, #24356e);
             --input-fg: #e8ecf8;
-            --step-bg: color-mix(in srgb, #002a8f 24%, #0a0a0e);
-            --step-border: color-mix(in srgb, #002a8f 52%, #1a1a22);
-            --step-fg: color-mix(in srgb, #002a8f 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #cf142b 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #cf142b 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #cf142b 12%, transparent);
+            --step-bg: color-mix(in srgb, #002a8f 18%, #0a0f1c);
+            --step-border: color-mix(in srgb, #ffffff 20%, #24356e);
+            --step-fg: color-mix(in srgb, #dfe6ff 10%, #8a8a94);
+            --beat-mark: #e6ecff;
+            --bar-mark: #ffffff;
+            --step-alt: color-mix(in srgb, #ffffff 9%, transparent);
             --accent-a: #002a8f; --accent-a-fg: #ffffff;
             --accent-b: #cf142b; --accent-b-fg: #ffffff;
             --accent-c: #ffffff; --accent-c-fg: #000000;
-            --readout: #cf142b;
+            --readout: #ffffff;
             --playhead: #cf142b;
             --current: #cf142b;
-            --glane-1: #002a8f;
+            --glane-1: #5b82f0;
             --glane-2: #cf142b;
             --glane-3: #ffffff;
-            --glane-4: color-mix(in srgb, #002a8f 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #cf142b 50%, #ffffff);
-            --glane-6: #ffffff;
-            --glane-7: color-mix(in srgb, #002a8f 65%, #000000);
-            --glane-8: color-mix(in srgb, #cf142b 65%, #000000);
-            --title-gradient: linear-gradient(to right, #002a8f, #ffffff, #002a8f, #ffffff, #cf142b);
+            --glane-4: #9db7ff;
+            --glane-5: #ff6b7d;
+            --glane-6: #d2dcff;
+            --glane-7: #9b1b30;
+            --glane-8: #355fc4;
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #002a8f 52%, #ffffff),
+                #ffffff,
+                color-mix(in srgb, #cf142b 62%, #ffffff));
         }
 
-        /* Dominican Republic — blue, red, white. */
+        /* Dominican Republic — quartered blue/red with a white cross.
+           Warm red-tinted panels and blue active controls separate it from
+           the other blue/red/white flag themes. */
         body[data-theme="dominican-republic"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #002d62 45%, #050508) 0%, color-mix(in srgb, #002d62 22%, #050508) 56%, #050508 100%);
-            --fg: #e8ecf8;
-            --panel-bg: color-mix(in srgb, #002d62 26%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #002d62 52%, #1a1a22);
-            --panel-fg: #e8ecf8;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #002d62 34%, #0a0a0e), color-mix(in srgb, #002d62 24%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #002d62 55%, #1a1a22);
-            --btn-fg: #e8ecf8;
-            --btn-active-bg: #ce1126;
+            --bg: conic-gradient(from 0deg at 50% 50%,
+                color-mix(in srgb, #ce1126 34%, #07050a) 0deg 88deg,
+                color-mix(in srgb, #ffffff 17%, #07050a) 88deg 92deg,
+                color-mix(in srgb, #002d62 40%, #05070e) 92deg 178deg,
+                color-mix(in srgb, #ffffff 17%, #07050a) 178deg 182deg,
+                color-mix(in srgb, #ce1126 34%, #07050a) 182deg 268deg,
+                color-mix(in srgb, #ffffff 17%, #07050a) 268deg 272deg,
+                color-mix(in srgb, #002d62 40%, #05070e) 272deg 358deg,
+                color-mix(in srgb, #ffffff 17%, #07050a) 358deg 360deg);
+            --fg: #f0e6ea;
+            --panel-bg: color-mix(in srgb, #ce1126 16%, #0d0a10);
+            --panel-border: color-mix(in srgb, #ffffff 22%, #4a2730);
+            --panel-fg: #f0e6ea;
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 24%, #100b10), color-mix(in srgb, #ce1126 14%, #0b080d));
+            --btn-border: color-mix(in srgb, #ffffff 20%, #4a2730);
+            --btn-fg: #f0e6ea;
+            --btn-active-bg: #002d62;
             --btn-active-border: #ffffff;
             --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #002d62 34%, #0a0a0e), color-mix(in srgb, #002d62 24%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #002d62 55%, #1a1a22);
-            --chip-fg: #e8ecf8;
-            --input-bg: color-mix(in srgb, #002d62 24%, #0a0a0e);
-            --input-border: color-mix(in srgb, #002d62 52%, #1a1a22);
-            --input-fg: #e8ecf8;
-            --step-bg: color-mix(in srgb, #002d62 24%, #0a0a0e);
-            --step-border: color-mix(in srgb, #002d62 52%, #1a1a22);
-            --step-fg: color-mix(in srgb, #002d62 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #ce1126 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #ce1126 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #ce1126 12%, transparent);
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #ce1126 24%, #100b10), color-mix(in srgb, #ce1126 14%, #0b080d));
+            --chip-border: color-mix(in srgb, #ffffff 20%, #4a2730);
+            --chip-fg: #f0e6ea;
+            --input-bg: color-mix(in srgb, #ce1126 13%, #0b080d);
+            --input-border: color-mix(in srgb, #ffffff 20%, #4a2730);
+            --input-fg: #f0e6ea;
+            --step-bg: color-mix(in srgb, #002d62 15%, #0a0910);
+            --step-border: color-mix(in srgb, #ce1126 34%, #2b1c25);
+            --step-fg: color-mix(in srgb, #ffffff 8%, #8f868e);
+            --beat-mark: #f2d9de;
+            --bar-mark: #ffffff;
+            --step-alt: color-mix(in srgb, #ffffff 8%, transparent);
             --accent-a: #002d62; --accent-a-fg: #ffffff;
             --accent-b: #ce1126; --accent-b-fg: #ffffff;
             --accent-c: #ffffff; --accent-c-fg: #000000;
-            --readout: #ce1126;
+            --readout: #ffffff;
             --playhead: #ce1126;
             --current: #ce1126;
-            --glane-1: #002d62;
+            --glane-1: #5c7fd4;
             --glane-2: #ce1126;
             --glane-3: #ffffff;
-            --glane-4: color-mix(in srgb, #002d62 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #ce1126 50%, #ffffff);
-            --glane-6: #ffffff;
-            --glane-7: color-mix(in srgb, #002d62 65%, #000000);
-            --glane-8: color-mix(in srgb, #ce1126 65%, #000000);
-            --title-gradient: linear-gradient(to right, #002d62, #ffffff, #ce1126, #ffffff, #002d62);
+            --glane-4: #a9bdf5;
+            --glane-5: #f06a78;
+            --glane-6: #d8dcf0;
+            --glane-7: #7d1730;
+            --glane-8: #2f59b8;
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #002d62 52%, #ffffff),
+                #ffffff,
+                color-mix(in srgb, #ce1126 62%, #ffffff));
         }
 
-        /* Haiti — blue, red. */
+        /* Haiti — horizontal blue over red. */
         body[data-theme="haiti"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #00209f 45%, #050508) 0%, color-mix(in srgb, #00209f 22%, #050508) 56%, #050508 100%);
+            --bg: linear-gradient(180deg,
+                color-mix(in srgb, #00209f 42%, #050508) 0%,
+                color-mix(in srgb, #00209f 18%, #050508) 48%,
+                color-mix(in srgb, #d21034 18%, #050508) 52%,
+                color-mix(in srgb, #d21034 42%, #050508) 100%);
             --fg: #e8ecf8;
-            --panel-bg: color-mix(in srgb, #00209f 26%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #00209f 52%, #1a1a22);
-            --panel-fg: #e8ecf8;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #00209f 34%, #0a0a0e), color-mix(in srgb, #00209f 24%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #00209f 55%, #1a1a22);
-            --btn-fg: #e8ecf8;
+            --panel-bg: color-mix(in srgb, #00209f 17%, #080b14);
+            --panel-border: color-mix(in srgb, #ff9aac 20%, #232a48);
+            --panel-fg: #eef0ff;
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #00209f 30%, #0a0e1c), color-mix(in srgb, #00209f 18%, #080b14));
+            --btn-border: color-mix(in srgb, #ff8fa4 18%, #24305a);
+            --btn-fg: #eef0ff;
             --btn-active-bg: #d21034;
             --btn-active-border: #ffffff;
             --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #00209f 34%, #0a0a0e), color-mix(in srgb, #00209f 24%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #00209f 55%, #1a1a22);
-            --chip-fg: #e8ecf8;
-            --input-bg: color-mix(in srgb, #00209f 24%, #0a0a0e);
-            --input-border: color-mix(in srgb, #00209f 52%, #1a1a22);
-            --input-fg: #e8ecf8;
-            --step-bg: color-mix(in srgb, #00209f 24%, #0a0a0e);
-            --step-border: color-mix(in srgb, #00209f 52%, #1a1a22);
-            --step-fg: color-mix(in srgb, #00209f 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #d21034 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #d21034 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #d21034 12%, transparent);
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #00209f 30%, #0a0e1c), color-mix(in srgb, #00209f 18%, #080b14));
+            --chip-border: color-mix(in srgb, #ff8fa4 18%, #24305a);
+            --chip-fg: #eef0ff;
+            --input-bg: color-mix(in srgb, #00209f 18%, #090d18);
+            --input-border: color-mix(in srgb, #ff8fa4 18%, #24305a);
+            --input-fg: #eef0ff;
+            --step-bg: color-mix(in srgb, #00209f 16%, #090c16);
+            --step-border: color-mix(in srgb, #d21034 36%, #24283c);
+            --step-fg: color-mix(in srgb, #ffd5dc 8%, #8b8da4);
+            --beat-mark: #ffb3c0;
+            --bar-mark: #ffffff;
+            --step-alt: color-mix(in srgb, #ff4d6a 11%, transparent);
             --accent-a: #00209f; --accent-a-fg: #ffffff;
             --accent-b: #d21034; --accent-b-fg: #ffffff;
             --accent-c: #ffffff; --accent-c-fg: #000000;
-            --readout: #d21034;
+            --readout: #a9bcff;
             --playhead: #d21034;
             --current: #d21034;
-            --glane-1: #00209f;
+            --glane-1: #5578ff;
             --glane-2: #d21034;
             --glane-3: #ffffff;
-            --glane-4: color-mix(in srgb, #00209f 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #d21034 50%, #ffffff);
-            --glane-6: #ffffff;
-            --glane-7: color-mix(in srgb, #00209f 65%, #000000);
-            --glane-8: color-mix(in srgb, #d21034 65%, #000000);
-            --title-gradient: linear-gradient(to right, #00209f, #ffffff, #d21034);
+            --glane-4: #9db5ff;
+            --glane-5: #ff6a82;
+            --glane-6: #d7dcff;
+            --glane-7: #8e163c;
+            --glane-8: #2a52d8;
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #00209f 52%, #ffffff),
+                #ffffff,
+                color-mix(in srgb, #d21034 62%, #ffffff));
         }
 
-        /* Puerto Rico — red, white, blue. */
+        /* Puerto Rico — red/white stripes with a blue triangle and white star. */
         body[data-theme="puerto-rico"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #ef3340 45%, #050508) 0%, color-mix(in srgb, #0050ef 22%, #050508) 56%, #050508 100%);
-            --fg: #f2e6e8;
-            --panel-bg: color-mix(in srgb, #0050ef 24%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #0050ef 50%, #1a1a22);
-            --panel-fg: #f2e6e8;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #0050ef 32%, #0a0a0e), color-mix(in srgb, #0050ef 22%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #0050ef 54%, #1a1a22);
-            --btn-fg: #f2e6e8;
+            --bg: linear-gradient(135deg, color-mix(in srgb, #0050ef 48%, #050508) 0 25%, transparent 25.6%),
+                repeating-linear-gradient(180deg,
+                    color-mix(in srgb, #ef3340 30%, #050508) 0 46px,
+                    color-mix(in srgb, #ffffff 10%, #050508) 46px 72px);
+            --fg: #f5e8ec;
+            --panel-bg: color-mix(in srgb, #0050ef 16%, #090b13);
+            --panel-border: color-mix(in srgb, #ffffff 22%, #233574);
+            --panel-fg: #f5e8ec;
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #0050ef 28%, #0b0e18), color-mix(in srgb, #0050ef 16%, #090b13));
+            --btn-border: color-mix(in srgb, #ffc2c7 22%, #24356e);
+            --btn-fg: #f5e8ec;
             --btn-active-bg: #ef3340;
             --btn-active-border: #ffffff;
-            --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #0050ef 32%, #0a0a0e), color-mix(in srgb, #0050ef 22%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #0050ef 54%, #1a1a22);
-            --chip-fg: #f2e6e8;
-            --input-bg: color-mix(in srgb, #0050ef 22%, #0a0a0e);
-            --input-border: color-mix(in srgb, #0050ef 50%, #1a1a22);
-            --input-fg: #f2e6e8;
-            --step-bg: color-mix(in srgb, #0050ef 22%, #0a0a0e);
-            --step-border: color-mix(in srgb, #0050ef 50%, #1a1a22);
-            --step-fg: color-mix(in srgb, #0050ef 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #ef3340 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #ef3340 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #ef3340 12%, transparent);
-            --accent-a: #ef3340; --accent-a-fg: #ffffff;
+            --btn-active-fg: #1b0508;
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #0050ef 28%, #0b0e18), color-mix(in srgb, #0050ef 16%, #090b13));
+            --chip-border: color-mix(in srgb, #ffc2c7 22%, #24356e);
+            --chip-fg: #f5e8ec;
+            --input-bg: color-mix(in srgb, #0050ef 17%, #090b13);
+            --input-border: color-mix(in srgb, #ffc2c7 20%, #24356e);
+            --input-fg: #f5e8ec;
+            --step-bg: color-mix(in srgb, #0050ef 15%, #090b13);
+            --step-border: color-mix(in srgb, #ffb3bc 20%, #24356e);
+            --step-fg: color-mix(in srgb, #ffdbe0 8%, #8d8a96);
+            --beat-mark: #ffd4d8;
+            --bar-mark: #ffffff;
+            --step-alt: color-mix(in srgb, #ffffff 9%, transparent);
+            --accent-a: #ef3340; --accent-a-fg: #1b0508;
             --accent-b: #0050ef; --accent-b-fg: #ffffff;
             --accent-c: #ffffff; --accent-c-fg: #000000;
-            --readout: #ef3340;
+            --readout: #ffffff;
             --playhead: #ef3340;
             --current: #ef3340;
-            --glane-1: #ef3340;
-            --glane-2: #0050ef;
+            --glane-1: #ff5b66;
+            --glane-2: #4d7bff;
             --glane-3: #ffffff;
-            --glane-4: color-mix(in srgb, #ef3340 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #0050ef 50%, #ffffff);
-            --glane-6: #ffffff;
-            --glane-7: color-mix(in srgb, #ef3340 65%, #000000);
-            --glane-8: color-mix(in srgb, #0050ef 65%, #000000);
-            --title-gradient: linear-gradient(to right, #ef3340, #ffffff, #0050ef);
+            --glane-4: #ff99a1;
+            --glane-5: #9db8ff;
+            --glane-6: #ffe1e5;
+            --glane-7: #b02430;
+            --glane-8: #2f55c9;
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #0050ef 50%, #ffffff),
+                #ffffff,
+                color-mix(in srgb, #ef3340 62%, #ffffff));
         }
 
-        /* Jamaica — green, gold, black. */
+        /* Jamaica — green, gold, black. Near-black panels let the gold
+           saltire and green accents carry the flag while keeping text crisp. */
         body[data-theme="jamaica"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #009b3a 40%, #050508) 0%, color-mix(in srgb, #009b3a 18%, #050508) 56%, #020202 100%);
-            --fg: #eef5ec;
-            --panel-bg: color-mix(in srgb, #009b3a 22%, #050506);
-            --panel-border: color-mix(in srgb, #009b3a 48%, #1a1a22);
-            --panel-fg: #eef5ec;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #009b3a 30%, #050506), color-mix(in srgb, #009b3a 20%, #050506));
-            --btn-border: color-mix(in srgb, #009b3a 52%, #1a1a22);
-            --btn-fg: #eef5ec;
+            --bg: linear-gradient(45deg, transparent 46%, color-mix(in srgb, #fed100 22%, #050505) 46% 54%, transparent 54%),
+                linear-gradient(-45deg, transparent 46%, color-mix(in srgb, #fed100 22%, #050505) 46% 54%, transparent 54%),
+                radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #009b3a 40%, #050505) 0%, color-mix(in srgb, #009b3a 15%, #050505) 54%, #020202 100%);
+            --fg: #f0f6ec;
+            --panel-bg: color-mix(in srgb, #009b3a 11%, #070807);
+            --panel-border: color-mix(in srgb, #fed100 28%, #1c1c1c);
+            --panel-fg: #f0f6ec;
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #009b3a 22%, #080908), color-mix(in srgb, #009b3a 12%, #070707));
+            --btn-border: color-mix(in srgb, #fed100 28%, #22221c);
+            --btn-fg: #f0f6ec;
             --btn-active-bg: #009b3a;
             --btn-active-border: #fed100;
-            --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #009b3a 30%, #050506), color-mix(in srgb, #009b3a 20%, #050506));
-            --chip-border: color-mix(in srgb, #009b3a 52%, #1a1a22);
-            --chip-fg: #eef5ec;
-            --input-bg: color-mix(in srgb, #009b3a 20%, #050506);
-            --input-border: color-mix(in srgb, #009b3a 48%, #1a1a22);
-            --input-fg: #eef5ec;
-            --step-bg: color-mix(in srgb, #009b3a 20%, #050506);
-            --step-border: color-mix(in srgb, #009b3a 48%, #1a1a22);
-            --step-fg: color-mix(in srgb, #009b3a 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #fed100 70%, #8a8a94);
-            --bar-mark: color-mix(in srgb, #fed100 90%, #ffffff);
-            --step-alt: color-mix(in srgb, #fed100 12%, transparent);
-            --accent-a: #009b3a; --accent-a-fg: #ffffff;
+            --btn-active-fg: #04140a;
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #009b3a 22%, #080908), color-mix(in srgb, #009b3a 12%, #070707));
+            --chip-border: color-mix(in srgb, #fed100 28%, #22221c);
+            --chip-fg: #f0f6ec;
+            --input-bg: color-mix(in srgb, #009b3a 12%, #070807);
+            --input-border: color-mix(in srgb, #fed100 26%, #22221c);
+            --input-fg: #f0f6ec;
+            --step-bg: color-mix(in srgb, #009b3a 11%, #070807);
+            --step-border: color-mix(in srgb, #fed100 24%, #24241e);
+            --step-fg: color-mix(in srgb, #fed100 8%, #91918a);
+            --beat-mark: color-mix(in srgb, #fed100 78%, #ffffff);
+            --bar-mark: #ffe36a;
+            --step-alt: color-mix(in srgb, #fed100 11%, transparent);
+            --accent-a: #009b3a; --accent-a-fg: #04140a;
             --accent-b: #fed100; --accent-b-fg: #000000;
-            --accent-c: #fed100; --accent-c-fg: #000000;
+            --accent-c: color-mix(in srgb, #fed100 58%, #ffffff); --accent-c-fg: #171204;
             --readout: #fed100;
             --playhead: #fed100;
             --current: #fed100;
-            --glane-1: #009b3a;
+            --glane-1: #1eb95a;
             --glane-2: #fed100;
-            --glane-3: #fed100;
-            --glane-4: color-mix(in srgb, #009b3a 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #fed100 50%, #ffffff);
-            --glane-6: color-mix(in srgb, #009b3a 50%, #000000);
-            --glane-7: color-mix(in srgb, #009b3a 65%, #000000);
-            --glane-8: color-mix(in srgb, #fed100 65%, #000000);
-            --title-gradient: linear-gradient(to right, #009b3a, #fed100, #000000);
+            --glane-3: #a8e88a;
+            --glane-4: color-mix(in srgb, #009b3a 55%, #ffffff);
+            --glane-5: color-mix(in srgb, #fed100 58%, #ffffff);
+            --glane-6: #6bcf98;
+            --glane-7: #156b36;
+            --glane-8: color-mix(in srgb, #fed100 58%, #009b3a);
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #009b3a 52%, #ffffff),
+                #fed100,
+                color-mix(in srgb, #009b3a 38%, #ffffff));
         }
 
-        /* Nigeria — green, white. */
+        /* Nigeria — vertical green, white, green bands. */
         body[data-theme="nigeria"] {
-            --bg: radial-gradient(1200px 520px at 50% -120px, color-mix(in srgb, #008751 42%, #050508) 0%, color-mix(in srgb, #008751 20%, #050508) 56%, #050508 100%);
+            --bg: linear-gradient(90deg,
+                color-mix(in srgb, #008751 26%, #050508) 0%,
+                color-mix(in srgb, #008751 12%, #050508) 31%,
+                color-mix(in srgb, #ffffff 7%, #050508) 31% 69%,
+                color-mix(in srgb, #008751 12%, #050508) 69%,
+                color-mix(in srgb, #008751 26%, #050508) 100%);
             --fg: #edf6ee;
-            --panel-bg: color-mix(in srgb, #008751 23%, #0a0a0e);
-            --panel-border: color-mix(in srgb, #008751 48%, #1a1a22);
+            --panel-bg: color-mix(in srgb, #008751 14%, #090b09);
+            --panel-border: color-mix(in srgb, #ffffff 20%, #173d2b);
             --panel-fg: #edf6ee;
-            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #008751 31%, #0a0a0e), color-mix(in srgb, #008751 21%, #0a0a0e));
-            --btn-border: color-mix(in srgb, #008751 52%, #1a1a22);
+            --btn-bg: linear-gradient(180deg, color-mix(in srgb, #008751 25%, #0b0e0b), color-mix(in srgb, #008751 15%, #090b09));
+            --btn-border: color-mix(in srgb, #ffffff 18%, #1b4833);
             --btn-fg: #edf6ee;
             --btn-active-bg: #008751;
             --btn-active-border: #ffffff;
             --btn-active-fg: #ffffff;
-            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #008751 31%, #0a0a0e), color-mix(in srgb, #008751 21%, #0a0a0e));
-            --chip-border: color-mix(in srgb, #008751 52%, #1a1a22);
+            --chip-bg: linear-gradient(180deg, color-mix(in srgb, #008751 25%, #0b0e0b), color-mix(in srgb, #008751 15%, #090b09));
+            --chip-border: color-mix(in srgb, #ffffff 18%, #1b4833);
             --chip-fg: #edf6ee;
-            --input-bg: color-mix(in srgb, #008751 21%, #0a0a0e);
-            --input-border: color-mix(in srgb, #008751 48%, #1a1a22);
+            --input-bg: color-mix(in srgb, #008751 15%, #090b09);
+            --input-border: color-mix(in srgb, #ffffff 18%, #1b4833);
             --input-fg: #edf6ee;
-            --step-bg: color-mix(in srgb, #008751 21%, #0a0a0e);
-            --step-border: color-mix(in srgb, #008751 48%, #1a1a22);
-            --step-fg: color-mix(in srgb, #008751 8%, #8a8a94);
-            --beat-mark: color-mix(in srgb, #ffffff 70%, #8a8a94);
+            --step-bg: color-mix(in srgb, #008751 14%, #090b09);
+            --step-border: color-mix(in srgb, #ffffff 18%, #1b4833);
+            --step-fg: color-mix(in srgb, #d9f4e2 8%, #8a948c);
+            --beat-mark: color-mix(in srgb, #ffffff 74%, #a9cdb6);
             --bar-mark: #ffffff;
-            --step-alt: color-mix(in srgb, #ffffff 10%, transparent);
+            --step-alt: color-mix(in srgb, #ffffff 9%, transparent);
             --accent-a: #008751; --accent-a-fg: #ffffff;
             --accent-b: #ffffff; --accent-b-fg: #000000;
-            --accent-c: #008751; --accent-c-fg: #ffffff;
+            --accent-c: color-mix(in srgb, #008751 52%, #ffffff); --accent-c-fg: #06140c;
             --readout: #ffffff;
             --playhead: #ffffff;
             --current: #ffffff;
-            --glane-1: #008751;
+            --glane-1: #22a56e;
             --glane-2: #ffffff;
-            --glane-3: #008751;
-            --glane-4: color-mix(in srgb, #008751 50%, #ffffff);
-            --glane-5: color-mix(in srgb, #008751 50%, #000000);
-            --glane-6: color-mix(in srgb, #ffffff 50%, #008751);
-            --glane-7: color-mix(in srgb, #008751 65%, #000000);
-            --glane-8: color-mix(in srgb, #ffffff 70%, #008751);
-            --title-gradient: linear-gradient(to right, #008751, #ffffff, #008751);
+            --glane-3: #7fd2a6;
+            --glane-4: #b9ead0;
+            --glane-5: #0c6e47;
+            --glane-6: #d8f5e4;
+            --glane-7: #075a38;
+            --glane-8: #eafcf1;
+            --title-gradient: linear-gradient(to right,
+                color-mix(in srgb, #008751 52%, #ffffff),
+                #ffffff,
+                color-mix(in srgb, #008751 42%, #ffffff));
         }
 
         /* Overlay-mode grouping lanes: keep the pulse row visible underneath,

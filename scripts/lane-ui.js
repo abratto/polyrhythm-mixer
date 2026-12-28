@@ -2314,8 +2314,8 @@ function wireMasterPatternMobileEditor() {
     const identity = document.createElement('div');
     identity.className = 'identity-group mobile-pattern-disclosure';
     host.prepend(identity);
-    const toggle = attachRailCollapseToggle(host, { collapsed: true, label: 'Rhythm Tracks controls' });
-    const editor = attachStaticMobileEditor(host, toggle, 'Rhythm Tracks', [toolbar]);
+    const toggle = attachRailCollapseToggle(host, { collapsed: true, label: 'Polyrhythm controls' });
+    const editor = attachStaticMobileEditor(host, toggle, 'Polyrhythm', [toolbar]);
     const help = document.getElementById('beatSchemeInfoBtn');
     const helpHome = help.parentElement;
     const description = document.getElementById('beatSchemeDescription');
