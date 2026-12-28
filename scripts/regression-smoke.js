@@ -613,6 +613,43 @@ async function run() {
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-recording-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
+        // Following phrase cycles: hits in the second cycle land in the second cycle, not cycle 1.
+        await page.locator('#stopBtn').click();
+        await page.locator('#tempoSlider').evaluate((el) => {
+            el.value = '180';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const phraseRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        await phraseRow.locator('.rail-toggle-btn').click();
+        await phraseRow.locator('.grouping-cycles-select').selectOption('2');
+        await phraseRow.locator('.compact-clear-btn').click();
+        await phraseRow.locator('.rail-toggle-btn').click();
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').first()
+            .locator('.step-btn.active').count() === 0,
+            'The two-cycle recording voice should start with an empty visible cycle.');
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() =>
+            document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true' &&
+            document.getElementById('playBtn')?.textContent === 'Pause');
+        await page.waitForFunction(() => document.getElementById('transportReadout')?.textContent.includes('Cycle 2 / 2'));
+        await page.keyboard.press('1');
+        await page.waitForTimeout(60);
+        await page.locator('#stopBtn').click();
+        await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'false');
+        const phraseAfter = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        await phraseAfter.locator('.rail-toggle-btn').click();
+        if (/2\s*\/\s*2/.test(await phraseAfter.locator('.cycle-nav-label').innerText())) {
+            await phraseAfter.locator('.cycle-nav-btn[title="Previous cycle"]').click();
+        }
+        assert(await phraseAfter.locator('.step-btn.active').count() === 0,
+            'A hit recorded in phrase cycle 2 must not be written into cycle 1.');
+        await phraseAfter.locator('.cycle-nav-btn[title="Next cycle"]').click();
+        assert(await phraseAfter.locator('.step-btn.active').count() >= 1,
+            'A hit recorded during phrase cycle 2 should appear in phrase cycle 2.');
+
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-phrase-record-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
+
         // --- Voice row reordering (up/down arrows) ---
         const reorderRows = async () => page.evaluate(() => Array.from(
             document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')

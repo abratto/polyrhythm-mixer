@@ -3,9 +3,10 @@
  *
  * Hits are timestamped on the audio clock and snapped to each voice's own grid:
  * either the nearest group cell (division 1) or the nearest sub-slot of a
- * sub-cell division (halves ÷2, triplets ÷3, quarters ÷4). Recording targets the
- * phrase cycle that was visible when the take started. Takes are buffered and
- * committed on finish, with overdub or replace-per-touched-voice modes.
+ * sub-cell division (halves ÷2, triplets ÷3, quarters ÷4). Lanes that follow the
+ * playhead record across phrase cycles in timeline order; pinned lanes record
+ * into the cycle visible when the take started. Takes are buffered and committed
+ * on finish, with overdub or replace-per-touched-voice modes.
  */
 import { clampPulseDivision, ensureVoicePulseDetail, clampSubMask } from './pulse-detail.js';
 
@@ -32,6 +33,10 @@ function laneCellCount(lane) {
 /**
  * Quantizes a master-pulse position to a cell/sub-slot on one voice lane.
  * Returns `{ cellIndex, cycleIndex, localCell, subSlot, division }` or null.
+ *
+ * When `followPlayhead` is true, cellGlobal wraps across `cycles` phrase
+ * cycles in timeline order. Otherwise the hit is placed in `targetCycle`
+ * (the pinned/visible cycle), repeating that cycle's local cell grid.
  */
 export function quantizeToLaneGrid({
     pulseFloat,
@@ -39,6 +44,8 @@ export function quantizeToLaneGrid({
     groupCount,
     phase = 0,
     targetCycle = 0,
+    cycles = 1,
+    followPlayhead = false,
     division = 1
 } = {}) {
     const frame = Number(frameTeeth);
@@ -62,8 +69,15 @@ export function quantizeToLaneGrid({
             subSlot = slot;
         }
     }
-    const cycle = Math.max(0, Math.trunc(Number(targetCycle) || 0));
     const localCell = ((cellGlobal % groups) + groups) % groups;
+    let cycle;
+    if (followPlayhead) {
+        const totalCycles = Math.max(1, Math.trunc(Number(cycles) || 1));
+        const rawCycle = Math.floor(cellGlobal / groups);
+        cycle = ((rawCycle % totalCycles) + totalCycles) % totalCycles;
+    } else {
+        cycle = Math.max(0, Math.trunc(Number(targetCycle) || 0));
+    }
     return {
         cellIndex: cycle * groups + localCell,
         cycleIndex: cycle,
@@ -208,12 +222,15 @@ export function createLiveRecorder({ getState, getLanes, onCommit } = {}) {
             const cycle = session.cycles.has(lane)
                 ? session.cycles.get(lane)
                 : currentCycleFor(lane, state);
+            const followPlayhead = state.followPlayhead?.[lane.cycleKey] !== false;
             const quantized = quantizeToLaneGrid({
                 pulseFloat,
                 frameTeeth: frame,
                 groupCount: lane.groupCount,
                 phase: Number(lane.phase) || 0,
                 targetCycle: cycle,
+                cycles: lane.cycles,
+                followPlayhead,
                 division: session.quantize
             });
             if (!quantized) return null;

@@ -42,6 +42,20 @@ assert.deepEqual(
     quantizeToLaneGrid({ pulseFloat: 13, frameTeeth: 12, groupCount: 4, targetCycle: 1 }),
     { cellIndex: 4, cycleIndex: 1, localCell: 0, subSlot: 0, division: 1 }
 );
+
+// Following the playhead advances through phrase cycles and wraps after the last cycle.
+assert.deepEqual(
+    quantizeToLaneGrid({
+        pulseFloat: 18.4, frameTeeth: 12, groupCount: 6, cycles: 2, followPlayhead: true
+    }),
+    { cellIndex: 9, cycleIndex: 1, localCell: 3, subSlot: 0, division: 1 }
+);
+assert.deepEqual(
+    quantizeToLaneGrid({
+        pulseFloat: 28, frameTeeth: 12, groupCount: 6, cycles: 2, followPlayhead: true
+    }),
+    { cellIndex: 2, cycleIndex: 0, localCell: 2, subSlot: 0, division: 1 }
+);
 assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6 }), null);
 
 // Overdub writes onsets and sub-hits, remapping existing sub-hits to a new division.
@@ -111,6 +125,7 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
         mainTeeth: 12,
         audioCtx: { currentTime: 10.9 },
         audioStartTime: 10,
+        followPlayhead: { grouping_7: false },
         visibleCycle: { grouping_7: 1 }
     };
     const commits = [];
@@ -136,6 +151,41 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(voice.selected[9], true);
     assert.equal(voice.selected[3], false);
     assert.equal(recorder.finish(), null);
+}
+
+// Following lanes capture hits across phrase cycles in timeline order.
+{
+    const lane = {
+        id: 9,
+        groupCount: 6,
+        cycles: 2,
+        phase: 0,
+        cycleKey: 'grouping_9',
+        count: () => 12
+    };
+    const voice = {
+        selected: new Array(12).fill(false),
+        pulseDivisions: new Array(12).fill(1),
+        subMask: new Array(12).fill(0)
+    };
+    const state = {
+        tempo: 120,
+        mainTeeth: 12,
+        audioCtx: { currentTime: 3.0666666667 },
+        audioStartTime: 0,
+        followPlayhead: { grouping_9: true },
+        visibleCycle: { grouping_9: 0 }
+    };
+    const recorder = createLiveRecorder({ getState: () => state, getLanes: () => ({ grouping: [lane] }) });
+    recorder.start({ quantize: 1, mode: 'overdub' });
+    // First hit in cycle 0 (pulse 4.2 -> cell 2) and second in cycle 1 (pulse 18.4 -> cell 9).
+    recorder.recordHit({ lane, voice, voiceIndex: 0 }, 4.2 / 6);
+    recorder.recordHit({ lane, voice, voiceIndex: 0 }, 18.4 / 6);
+    const summary = recorder.finish();
+    assert.equal(summary.hits, 2);
+    assert.equal(voice.selected[2], true, 'cycle 0 hit should land in phrase cell 2');
+    assert.equal(voice.selected[9], true, 'cycle 1 hit should land in phrase cell 9');
+    assert.equal(voice.selected[3], false, 'cycle 1 hit must not collapse into cycle 0');
 }
 
 // Cancel discards buffered hits.
