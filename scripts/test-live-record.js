@@ -105,7 +105,7 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.deepEqual(otherVoice.selected, [true, true, true, true]);
 }
 
-// Recorder samples the target cycle at start, timestamps hits, and commits on finish.
+// Recorder maps pinned lanes by timeline position instead of writing to the pinned cycle.
 {
     const lane = {
         id: 7,
@@ -123,7 +123,7 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     const state = {
         tempo: 120,
         mainTeeth: 12,
-        audioCtx: { currentTime: 10.9 },
+        audioCtx: { currentTime: 13 },
         audioStartTime: 10,
         followPlayhead: { grouping_7: false },
         visibleCycle: { grouping_7: 1 }
@@ -131,15 +131,14 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     const commits = [];
     const recorder = createLiveRecorder({
         getState: () => state,
-        getLanes: () => ({ grouping: [lane] }),
         onCommit: (summary) => commits.push(summary)
     });
     assert.equal(recorder.recording, false);
-    assert.equal(recorder.recordHit({ lane, voice, voiceIndex: 0 }, 10.9), null);
+    assert.equal(recorder.recordHit({ lane, voice, voiceIndex: 0 }, 13), null);
 
     recorder.start({ quantize: 1, mode: 'overdub' });
     state.visibleCycle.grouping_7 = 0; // changing the visible cycle later must not move the take
-    const event = recorder.recordHit({ lane, voice, voiceIndex: 0 }, 10.9);
+    const event = recorder.recordHit({ lane, voice, voiceIndex: 0 }, 13);
     assert.equal(event.cellIndex, 9);
     assert.equal(event.cycleIndex, 1);
     assert.equal(recorder.hitCount, 1);
@@ -153,7 +152,7 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(recorder.finish(), null);
 }
 
-// Following lanes capture hits across phrase cycles in timeline order.
+// Hits across phrase cycles land in timeline order even while the lane is pinned.
 {
     const lane = {
         id: 9,
@@ -173,10 +172,10 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
         mainTeeth: 12,
         audioCtx: { currentTime: 3.0666666667 },
         audioStartTime: 0,
-        followPlayhead: { grouping_9: true },
+        followPlayhead: { grouping_9: false },
         visibleCycle: { grouping_9: 0 }
     };
-    const recorder = createLiveRecorder({ getState: () => state, getLanes: () => ({ grouping: [lane] }) });
+    const recorder = createLiveRecorder({ getState: () => state });
     recorder.start({ quantize: 1, mode: 'overdub' });
     // First hit in cycle 0 (pulse 4.2 -> cell 2) and second in cycle 1 (pulse 18.4 -> cell 9).
     recorder.recordHit({ lane, voice, voiceIndex: 0 }, 4.2 / 6);

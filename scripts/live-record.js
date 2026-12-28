@@ -3,10 +3,10 @@
  *
  * Hits are timestamped on the audio clock and snapped to each voice's own grid:
  * either the nearest group cell (division 1) or the nearest sub-slot of a
- * sub-cell division (halves ÷2, triplets ÷3, quarters ÷4). Lanes that follow the
- * playhead record across phrase cycles in timeline order; pinned lanes record
- * into the cycle visible when the take started. Takes are buffered and committed
- * on finish, with overdub or replace-per-touched-voice modes.
+ * sub-cell division (halves ÷2, triplets ÷3, quarters ÷4). Recording always
+ * follows phrase cycles in timeline order, regardless of a lane's view pin.
+ * Takes are buffered and committed on finish, with overdub or
+ * replace-per-touched-voice modes.
  */
 import { clampPulseDivision, ensureVoicePulseDetail, clampSubMask } from './pulse-detail.js';
 
@@ -17,12 +17,6 @@ export function normalizeRecordQuantize(value) {
 
 export function normalizeRecordMode(value) {
     return value === 'replace' ? 'replace' : 'overdub';
-}
-
-function clampCycle(cycle, lane) {
-    const max = Math.max(0, (Number.isInteger(lane?.cycles) ? lane.cycles : 1) - 1);
-    const n = Number.isInteger(cycle) ? cycle : 0;
-    return Math.min(max, Math.max(0, n));
 }
 
 function laneCellCount(lane) {
@@ -182,10 +176,8 @@ export function applyLiveTake({ events = [], mode = 'overdub' } = {}) {
  * `getState()` supplies tempo, frame size, audio clock, and visible cycles;
  * `getLanes()` supplies the current voice lanes.
  */
-export function createLiveRecorder({ getState, getLanes, onCommit } = {}) {
+export function createLiveRecorder({ getState, onCommit } = {}) {
     let session = null;
-
-    const currentCycleFor = (lane, state) => clampCycle(state?.visibleCycle?.[lane.cycleKey] ?? 0, lane);
 
     return {
         get recording() { return !!session; },
@@ -194,14 +186,9 @@ export function createLiveRecorder({ getState, getLanes, onCommit } = {}) {
         start({ quantize = 1, mode = 'overdub' } = {}) {
             const state = getState?.();
             if (!state) return false;
-            const cycles = new Map();
-            for (const lane of (getLanes?.()?.grouping || [])) {
-                cycles.set(lane, currentCycleFor(lane, state));
-            }
             session = {
                 quantize: normalizeRecordQuantize(quantize),
                 mode: normalizeRecordMode(mode),
-                cycles,
                 events: []
             };
             return true;
@@ -219,18 +206,13 @@ export function createLiveRecorder({ getState, getLanes, onCommit } = {}) {
             const rps = (tempo * Math.PI) / 120;
             const stepDuration = (2 * Math.PI / frame) / rps;
             const pulseFloat = (now - state.audioStartTime) / stepDuration;
-            const cycle = session.cycles.has(lane)
-                ? session.cycles.get(lane)
-                : currentCycleFor(lane, state);
-            const followPlayhead = state.followPlayhead?.[lane.cycleKey] !== false;
             const quantized = quantizeToLaneGrid({
                 pulseFloat,
                 frameTeeth: frame,
                 groupCount: lane.groupCount,
                 phase: Number(lane.phase) || 0,
-                targetCycle: cycle,
                 cycles: lane.cycles,
-                followPlayhead,
+                followPlayhead: true,
                 division: session.quantize
             });
             if (!quantized) return null;

@@ -623,6 +623,9 @@ async function run() {
         await phraseRow.locator('.rail-toggle-btn').click();
         await phraseRow.locator('.grouping-cycles-select').selectOption('2');
         await phraseRow.locator('.compact-clear-btn').click();
+        await phraseRow.locator('.cycle-nav-label').click(); // pin cycle 1 before recording
+        assert((await phraseRow.locator('.cycle-nav-label').innerText()).includes('PIN 1/2'),
+            'The two-cycle voice should be pinned to cycle 1 before recording.');
         await phraseRow.locator('.rail-toggle-btn').click();
         assert(await page.locator('#groupingLanesContainer .grouping-lane-row').first()
             .locator('.step-btn.active').count() === 0,
@@ -638,6 +641,8 @@ async function run() {
         await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'false');
         const phraseAfter = page.locator('#groupingLanesContainer .grouping-lane-row').first();
         await phraseAfter.locator('.rail-toggle-btn').click();
+        assert((await phraseAfter.locator('.cycle-nav-label').innerText()).includes('AUTO'),
+            'Starting a recording should switch a pinned multi-cycle voice back to AUTO.');
         if (/2\s*\/\s*2/.test(await phraseAfter.locator('.cycle-nav-label').innerText())) {
             await phraseAfter.locator('.cycle-nav-btn[title="Previous cycle"]').click();
         }

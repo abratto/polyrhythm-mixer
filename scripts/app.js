@@ -16,7 +16,7 @@
 import { getDomRefs } from './dom.js';
 import { createState, resetFlashState, updateDerivedState, updatePhaseUI, getPolyrhythmDescription } from './state.js';
 import { createLanes, resetPatterns, resizeAllLanes, buildAllLanes, buildLane, wireLaneClearButtons, wireLaneInfoButtons, markCurrentButtons, addVoice, updateVoiceInstrumentLabels, applyMixVisuals, addLaneEditControls, setMixChannels, wireLaneMixButtons } from './lanes.js';
-import { wirePulseRailCollapses, collapsePulseRails, setAllRailsCollapsed, setScrollFollow, isScrollFollow, onScrollFollowChange, setVoiceAuditionHandler } from './lane-ui.js';
+import { wirePulseRailCollapses, collapsePulseRails, setAllRailsCollapsed, setScrollFollow, isScrollFollow, onScrollFollowChange, setVoiceAuditionHandler, updateVoiceStepsForCycle } from './lane-ui.js';
 import { createChannels, populateMenus, wireChannels, toggleAudio, addVoiceChannel, syncAudioStartTime, startAudioScheduler, stopAudioScheduler, resetAudioScheduler, populateInstrumentSelect, refreshSilenced } from './audio.js';
 import { triggerInstrument } from './instruments.js';
 import { wireControls, shouldAutoOpenHelpModal, openHelpModal, closeHelpModal } from './controls.js';
@@ -612,6 +612,14 @@ async function toggleRecording() {
         if (liveKeyboard && !liveKeyboard.enabled) liveKeyboard.setEnabled(true);
         await ensureTransportForRecording();
         if (!state.audioEnabled || !state.audioCtx) return;
+        // Recording spans phrase cycles by timeline position, so unpin any
+        // multi-cycle lane that was pinned for viewing before the take.
+        for (const lane of lanes.grouping) {
+            if ((lane.cycles || 1) > 1 && state.followPlayhead[lane.cycleKey] === false) {
+                state.followPlayhead[lane.cycleKey] = true;
+                updateVoiceStepsForCycle(lane, state);
+            }
+        }
         liveRecorder.start({
             quantize: ui.recordQuantize?.value,
             mode: ui.recordMode?.value
