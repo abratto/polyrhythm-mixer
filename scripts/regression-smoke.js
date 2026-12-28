@@ -530,6 +530,89 @@ async function run() {
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-live-keys-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
+        // --- Live recording into voice patterns ---
+        await page.locator('#stopBtn').click();
+        const recRow1 = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        const recRow2 = page.locator('#groupingLanesContainer .grouping-lane-row').nth(1);
+        await recRow1.locator('.rail-toggle-btn').click();
+        await recRow1.locator('.compact-clear-btn').click();
+        await recRow1.locator('.rail-toggle-btn').click();
+        assert(await recRow1.locator('.step-btn.active').count() === 0,
+            'Clearing Voice 1 should leave an empty pattern for the recording test.');
+
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() =>
+            document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true' &&
+            document.getElementById('audioBtn')?.textContent === 'Disable Audio' &&
+            document.getElementById('playBtn')?.textContent === 'Pause');
+        const recordingUi = await page.evaluate(() => ({
+            live: document.getElementById('liveKeysBtn')?.getAttribute('aria-pressed'),
+            label: document.querySelector('#recordBtn .record-label')?.textContent,
+            snapDisabled: document.getElementById('recordQuantize')?.disabled,
+            modeDisabled: document.getElementById('recordMode')?.disabled,
+            body: document.body.classList.contains('live-recording')
+        }));
+        assert(recordingUi.live === 'true' && recordingUi.label === 'Stop' && recordingUi.snapDisabled &&
+            recordingUi.modeDisabled && recordingUi.body,
+            'Starting a recording should arm Live Keys, start playback/audio, and lock record settings.', recordingUi);
+        await page.waitForFunction(() => /Beat|Cycle/.test(document.getElementById('transportReadout')?.textContent || ''));
+
+        await page.keyboard.press('1');
+        await page.waitForTimeout(350);
+        await page.keyboard.press('1');
+        await page.waitForTimeout(80);
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'false');
+        const overdubCount = await recRow1.locator('.step-btn.active').count();
+        assert(overdubCount >= 1 && overdubCount <= 2 &&
+            await page.locator('#recordQuantize').isEnabled() &&
+            await page.locator('#recordMode').isEnabled() &&
+            await page.locator('#recordBtn .record-label').textContent() === 'Rec',
+            'Stopping a take should commit quantized overdub hits into Voice 1 and re-enable record settings.', { overdubCount });
+
+        assert(await recRow2.locator('.step-btn.active').count() === 6,
+            'The default Meter A voice should start fully active before replace recording.');
+        await page.locator('#recordMode').selectOption('replace');
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true');
+        await page.waitForTimeout(120);
+        await page.keyboard.press('2');
+        await page.waitForTimeout(80);
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'false');
+        assert(await recRow2.locator('.step-btn.active').count() === 1,
+            'Replace mode should clear the touched voice cycle and write only the newly recorded hit.');
+
+        // Touch pad strip mirrors Voices 1–10 on narrow/coarse layouts.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`${BASE_URL}/?cache-bust=regression-live-pads-${Date.now()}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .voice-row');
+        assert(await page.locator('#livePadStrip').evaluate(el => getComputedStyle(el).display) === 'none',
+            'Touch pads should stay hidden while Live Keys is off.');
+        await page.locator('#liveKeysBtn').click();
+        const padLayout = await page.locator('#livePadStrip').evaluate(el => ({
+            display: getComputedStyle(el).display,
+            labels: Array.from(el.querySelectorAll('.live-pad-btn')).map(button => button.innerText.replace(/\s+/g, ' ').trim())
+        }));
+        assert(padLayout.display === 'grid' && same(padLayout.labels, ['1 V1', '2 V2', '3 V3']),
+            'Enabling Live Keys on a phone layout should reveal numbered Voice pads.', padLayout);
+        await page.evaluate(async () => {
+            const { instruments } = await import('/scripts/instruments.js');
+            window.__padHits = [];
+            instruments.clap = (state, now, volume) => {
+                if (state.audioCtx instanceof AudioContext) window.__padHits.push({ volume });
+            };
+        });
+        await page.locator('#livePadStrip .live-pad-btn').first().click();
+        await page.waitForFunction(() => (window.__padHits?.length || 0) >= 1);
+        const padHit = await page.evaluate(() => window.__padHits[0]);
+        assert(Math.abs(padHit.volume - 0.2) < 1e-8,
+            'Tapping a touch pad should trigger its voice through the same audio and volume path.', padHit);
+
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-recording-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
+
         // --- Voice row reordering (up/down arrows) ---
         const reorderRows = async () => page.evaluate(() => Array.from(
             document.querySelectorAll('#groupingLanesContainer .grouping-lane-row')

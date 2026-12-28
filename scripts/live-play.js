@@ -96,6 +96,20 @@ export function createLiveKeyboardController({
     documentRef = typeof document !== 'undefined' ? document : null
 } = {}) {
     const flashTimers = new Map();
+
+    const triggerTarget = (target) => {
+        if (!target) return false;
+        const channel = target.channel || target;
+        if (!channel) return false;
+        flashRow(target.rowEl, flashTimers);
+        try {
+            onTrigger?.(channel, target);
+        } catch (err) {
+            console.error('Live Keys trigger failed:', err);
+        }
+        return true;
+    };
+
     const handleKeyDown = (event) => {
         if (!isEnabled()) return;
         const slot = liveVoiceSlotForKey(event);
@@ -104,21 +118,15 @@ export function createLiveKeyboardController({
         const targets = getTargets?.() || [];
         const target = targets[slot];
         if (!target) return;
-        const channel = target.channel || target;
-        if (!channel) return;
         event.preventDefault?.();
-        flashRow(target.rowEl, flashTimers);
-        try {
-            onTrigger?.(channel, target);
-        } catch (err) {
-            console.error('Live Keys trigger failed:', err);
-        }
+        triggerTarget(target);
     };
     if (documentRef?.addEventListener) {
         documentRef.addEventListener('keydown', handleKeyDown);
     }
     return {
         handleKeyDown,
+        triggerTarget,
         destroy() {
             documentRef?.removeEventListener?.('keydown', handleKeyDown);
             for (const timer of flashTimers.values()) clearTimeout(timer);
@@ -126,15 +134,73 @@ export function createLiveKeyboardController({
     };
 }
 
-/** Wires the Live Keys toggle button, body class, and keyboard listener. */
+/** Wires the Live Keys toggle button, body class, keyboard listener, and touch pads. */
 export function initLiveKeyboard({
     button = null,
     body = typeof document !== 'undefined' ? document.body : null,
+    padStrip = null,
     getTargets,
     onTrigger,
+    onToggle = null,
     documentRef = typeof document !== 'undefined' ? document : null
 } = {}) {
     let enabled = false;
+    const padTimers = new Map();
+
+    const flashPad = (pad) => {
+        if (!pad?.classList) return;
+        const previous = padTimers.get(pad);
+        if (previous) clearTimeout(previous);
+        pad.classList.remove('is-active');
+        void pad.offsetWidth;
+        pad.classList.add('is-active');
+        const timer = setTimeout(() => {
+            pad.classList.remove('is-active');
+            padTimers.delete(pad);
+        }, 180);
+        padTimers.set(pad, timer);
+    };
+
+    const renderPads = () => {
+        if (!padStrip) return;
+        padStrip.replaceChildren();
+        const targets = getTargets?.() || [];
+        targets.slice(0, LIVE_KEY_BY_SLOT.length).forEach((target, slot) => {
+            const pad = document.createElement('button');
+            pad.type = 'button';
+            pad.className = 'live-pad-btn';
+            pad.dataset.slot = String(slot);
+            const key = liveKeyForSlot(slot);
+            if (key) {
+                const keyEl = document.createElement('span');
+                keyEl.className = 'live-pad-key';
+                keyEl.textContent = key;
+                pad.appendChild(keyEl);
+            }
+            const nameEl = document.createElement('span');
+            nameEl.className = 'live-pad-name';
+            nameEl.textContent = `V${slot + 1}`;
+            pad.appendChild(nameEl);
+            pad.setAttribute('aria-label', key ? `Play Voice ${slot + 1} (key ${key})` : `Play Voice ${slot + 1}`);
+            pad.title = pad.getAttribute('aria-label');
+            pad.addEventListener('pointerdown', (event) => {
+                if (event.button !== undefined && event.button !== 0) return;
+                event.preventDefault();
+                pad.dataset.pointerAt = String(Date.now());
+                if (!enabled) return;
+                flashPad(pad);
+                controller.triggerTarget(target);
+            });
+            pad.addEventListener('click', () => {
+                if (Date.now() - Number(pad.dataset.pointerAt || 0) < 500) return;
+                if (!enabled) return;
+                flashPad(pad);
+                controller.triggerTarget(target);
+            });
+            padStrip.appendChild(pad);
+        });
+    };
+
     const sync = () => {
         if (button) {
             button.classList.toggle('active', enabled);
@@ -146,6 +212,7 @@ export function initLiveKeyboard({
                 : 'Live Keys off — click to play Voices 1–10 with keys 1–9 and 0';
         }
         body?.classList?.toggle('live-keys-enabled', enabled);
+        if (enabled) renderPads();
     };
     const controller = createLiveKeyboardController({
         getTargets,
@@ -156,6 +223,7 @@ export function initLiveKeyboard({
     const handleClick = () => {
         enabled = !enabled;
         sync();
+        onToggle?.(enabled);
     };
     button?.addEventListener('click', handleClick);
     sync();
@@ -166,10 +234,14 @@ export function initLiveKeyboard({
             enabled = !!value;
             sync();
         },
+        refresh() {
+            if (enabled) renderPads();
+        },
         controller,
         destroy() {
             button?.removeEventListener('click', handleClick);
             controller.destroy();
+            for (const timer of padTimers.values()) clearTimeout(timer);
         }
     };
 }

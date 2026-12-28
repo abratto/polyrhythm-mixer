@@ -6267,7 +6267,8 @@
         }
 
         /* ----- Live Keys keyboard performance ----- */
-        .toolbar-status .live-keys-btn {
+        .toolbar-status .live-keys-btn,
+        .toolbar-status .record-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -6276,6 +6277,88 @@
             padding: 6px 9px;
             font-size: 11px;
             white-space: nowrap;
+        }
+        .record-dot {
+            flex: 0 0 auto;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4d5e;
+            box-shadow: 0 0 6px rgba(255, 77, 94, 0.7);
+        }
+        .toolbar-status .record-btn.active {
+            background: #b32636;
+            border-color: #ff6b7a;
+            color: #fff;
+        }
+        .record-btn.active .record-dot {
+            background: #fff;
+            box-shadow: 0 0 8px #fff;
+            animation: record-pulse 0.9s ease-in-out infinite;
+        }
+        @keyframes record-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .record-btn.active .record-dot { animation: none; }
+        }
+
+        /* Touch pads mirror Voices 1–10 while Live Keys is on. */
+        .live-pad-strip {
+            display: none;
+        }
+        .live-pad-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            min-width: 44px;
+            min-height: 48px;
+            padding: 4px 2px;
+            border: 1px solid var(--btn-border);
+            border-radius: 7px;
+            background: var(--btn-bg);
+            color: var(--btn-fg);
+            font-family: inherit;
+            cursor: pointer;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        .live-pad-btn.is-active {
+            background: var(--btn-active-bg);
+            border-color: var(--btn-active-border);
+            color: var(--btn-active-fg);
+            transform: translateY(1px);
+        }
+        .live-pad-key {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 1;
+            opacity: 0.72;
+        }
+        .live-pad-name {
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.1;
+        }
+        @media (hover: none), (pointer: coarse), (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
+            body.live-keys-enabled .live-pad-strip:not(:empty) {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(44px, 1fr));
+                gap: 6px;
+                max-width: 460px;
+                margin: 0 0 10px;
+                padding: 8px;
+                border: 1px solid var(--panel-border);
+                border-radius: 8px;
+                background: color-mix(in srgb, var(--panel-bg) 88%, #000);
+                box-sizing: border-box;
+            }
         }
         .live-keys-state {
             display: inline-flex;
@@ -6341,7 +6424,8 @@
             }
         }
         @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
-            .toolbar-status .live-keys-btn {
+            .toolbar-status .live-keys-btn,
+            .toolbar-status .record-btn {
                 flex: 0 0 44px;
                 width: 44px;
                 min-width: 44px;
@@ -6349,6 +6433,25 @@
                 min-height: 44px;
                 padding: 0 2px;
                 gap: 0;
+            }
+            .toolbar-status .record-btn {
+                gap: 3px;
+            }
+            .live-keys-btn .live-keys-label {
+                font-size: 0;
+            }
+            .live-keys-btn .live-keys-label::after {
+                content: 'Keys';
+                font-size: 11px;
+            }
+            .live-keys-btn .live-keys-state {
+                display: none;
+            }
+        }
+        @media (min-width: 721px) and (max-width: 900px) and (min-height: 501px) {
+            .toolbar-status .live-keys-btn {
+                gap: 0;
+                padding: 6px 9px;
             }
             .live-keys-btn .live-keys-label {
                 font-size: 0;
@@ -6374,7 +6477,8 @@
             .toolbar-pinned {
                 gap: 2px;
             }
-            .toolbar-status .live-keys-btn {
+            .toolbar-status .live-keys-btn,
+            .toolbar-status .record-btn {
                 height: 30px;
                 min-height: 30px;
             }

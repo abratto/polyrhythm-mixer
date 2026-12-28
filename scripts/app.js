@@ -24,9 +24,10 @@ import { copyShareLink, loadStateFromUrl, applyChannelState } from './share.js';
 import { closeSaveRhythmModal, closeSavedRhythmsModal, openSaveRhythmModal, openSavedRhythmsModal, saveCurrentRhythm } from './saved-rhythms.js';
 import { startAnimation } from './render.js';
 import { initProjectionUI, refreshProjectionUI } from './projection.js';
-import { initGroupingLanes, syncGroupingLanesToFrame, resetGroupingLanes } from './grouping-lanes.js';
+import { initGroupingLanes, syncGroupingLanesToFrame, resetGroupingLanes, buildGroupingLanes } from './grouping-lanes.js';
 import { wireGridScrollSync } from './scroll-sync.js';
 import { initLiveKeyboard } from './live-play.js';
+import { createLiveRecorder } from './live-record.js';
 
 const STARTING_MIXER_STATE = {
     A: 6,
@@ -101,6 +102,10 @@ const channels = createChannels();
 // Let lane-rendered Solo/Mute controls reach the audio engine.
 setMixChannels(channels);
 
+let liveKeyboard = null;
+let liveRecorder = null;
+let recordingStartPromise = null;
+
 // Keep lane visuals in sync with mixer mute/solo state. Each lane voice holds
 // a reference to its audio channel; refreshSilenced() computes the effective
 // "silenced" flag and calls this callback so lanes can dim/suppress.
@@ -114,7 +119,10 @@ initGroupingLanes({
     lanes,
     channels,
     container: ui.groupingLanesContainer,
-    onChange: () => { channels.onMixChange?.(); }
+    onChange: () => {
+        channels.onMixChange?.();
+        liveKeyboard?.refresh?.();
+    }
 });
 
 const PREFIX_CONFIG = {
@@ -221,6 +229,10 @@ function _syncAudioAndVisualState() {
  * rebuilds lane buttons, and resets the animation angle to zero.
  */
 function rebuildSystem(resetWheels = false) {
+    if (liveRecorder?.recording) {
+        liveRecorder.cancel();
+        syncRecordUi();
+    }
     _syncAudioAndVisualState();
     updateDerivedState(state);
     updatePhaseUI(state, ui);
@@ -287,6 +299,10 @@ function resetLaneVoicesToSingle(lane) {
 }
 
 function resetMixerToStartingState() {
+    if (liveRecorder?.recording) {
+        liveRecorder.cancel();
+        syncRecordUi();
+    }
     ui.selectA.value = String(STARTING_MIXER_STATE.A);
     ui.selectB.value = String(STARTING_MIXER_STATE.B);
     ui.masterPhraseCycles.value = String(STARTING_MIXER_STATE.masterPhraseCycles);
@@ -399,6 +415,7 @@ function syncPlayButton() {
 
 /** Play/Pause toggle. If audio isn't unlocked yet, the first click does that too. */
 async function handlePlayPause() {
+    if (liveRecorder?.recording) finishRecording();
     if (!state.audioEnabled) {
         await toggleAudio(state, ui);
         if (state.playing) {
@@ -432,6 +449,7 @@ async function handlePlayPause() {
 
 /** Stop: halt the groove and return the playhead to the start of the pattern. */
 function handleStop() {
+    if (liveRecorder?.recording) finishRecording();
     state.playing = false;
     state.transport = 'stopped';
     stopAudioScheduler();
@@ -528,20 +546,113 @@ function getLiveVoiceTargets() {
         const rows = lane.rootEl ? Array.from(lane.rootEl.querySelectorAll('.voice-row')) : [];
         return lane.voiceChannels.map((channel, index) => ({
             channel,
-            rowEl: rows[index] || null
+            rowEl: rows[index] || null,
+            lane,
+            voice: lane.voices[index] || null,
+            voiceIndex: index
         }));
     });
 }
 
-initLiveKeyboard({
-    button: ui.liveKeysBtn,
-    getTargets: getLiveVoiceTargets,
-    onTrigger: (channel) => { playVoiceChannelNow(channel); }
+/** Keeps Record button, body state, and record-setting selects in sync. */
+function syncRecordUi() {
+    const recording = !!liveRecorder?.recording;
+    document.body.classList.toggle('live-recording', recording);
+    if (ui.recordBtn) {
+        ui.recordBtn.classList.toggle('active', recording);
+        ui.recordBtn.setAttribute('aria-pressed', String(recording));
+        const label = ui.recordBtn.querySelector('.record-label');
+        if (label) label.textContent = recording ? 'Stop' : 'Rec';
+        ui.recordBtn.title = recording
+            ? 'Stop recording and apply the take to the visible voice cycle'
+            : 'Record live keys and pads into the visible voice cycle';
+    }
+    if (ui.recordQuantize) ui.recordQuantize.disabled = recording;
+    if (ui.recordMode) ui.recordMode.disabled = recording;
+}
+
+/** Ensures audio and playback are running before a live take begins. */
+async function ensureTransportForRecording() {
+    await ensureAudioForImmediatePlay();
+    if (!state.audioEnabled || !state.audioCtx) return;
+    if (!state.playing) {
+        state.playing = true;
+        state.transport = 'playing';
+        if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+        syncAudioStartTime(state);
+        startAudioScheduler(state, lanes, channels, getGlobalVolume);
+        syncPlayButton();
+    }
+}
+
+/** Commits (or discards) the active take and rebuilds lanes when patterns changed. */
+function finishRecording({ apply = true } = {}) {
+    if (!liveRecorder?.recording) return null;
+    if (!apply) {
+        liveRecorder.cancel();
+        syncRecordUi();
+        return null;
+    }
+    const summary = liveRecorder.finish();
+    syncRecordUi();
+    if (summary && summary.hits > 0) buildGroupingLanes();
+    return summary;
+}
+
+async function toggleRecording() {
+    if (recordingStartPromise) {
+        await recordingStartPromise;
+        return;
+    }
+    if (liveRecorder?.recording) {
+        finishRecording();
+        return;
+    }
+    recordingStartPromise = (async () => {
+        if (liveKeyboard && !liveKeyboard.enabled) liveKeyboard.setEnabled(true);
+        await ensureTransportForRecording();
+        if (!state.audioEnabled || !state.audioCtx) return;
+        liveRecorder.start({
+            quantize: ui.recordQuantize?.value,
+            mode: ui.recordMode?.value
+        });
+        syncRecordUi();
+    })();
+    try {
+        await recordingStartPromise;
+    } finally {
+        recordingStartPromise = null;
+    }
+}
+
+/** Trigger used by both computer keys and touch pads, with optional capture. */
+function triggerLiveTarget(channel, target) {
+    if (liveRecorder?.recording && target && state.audioCtx) {
+        liveRecorder.recordHit(target, state.audioCtx.currentTime);
+    }
+    playVoiceChannelNow(channel);
+}
+
+liveRecorder = createLiveRecorder({
+    getState: () => state,
+    getLanes: () => lanes
 });
+
+liveKeyboard = initLiveKeyboard({
+    button: ui.liveKeysBtn,
+    padStrip: ui.livePadStrip,
+    getTargets: getLiveVoiceTargets,
+    onTrigger: (channel, target) => triggerLiveTarget(channel, target),
+    onToggle: (enabled) => {
+        if (!enabled && liveRecorder?.recording) finishRecording();
+    }
+});
+syncRecordUi();
 
 // Phase 4b: Wire transport (Play/Pause + Stop) — separate from audio unlock
 if (ui.playBtn) ui.playBtn.addEventListener('click', handlePlayPause);
 if (ui.stopBtn) ui.stopBtn.addEventListener('click', handleStop);
+if (ui.recordBtn) ui.recordBtn.addEventListener('click', () => { toggleRecording(); });
 syncPlayButton();
 
 // Phase 4: Initialize voice channels
@@ -581,6 +692,10 @@ wireControls({
     onConfirmSaveRhythm: () => saveCurrentRhythm(shareDeps),
     onCloseSaveRhythm: () => closeSaveRhythmModal(ui),
     onOpenSavedRhythms: () => openSavedRhythmsModal(ui, shareDeps, () => {
+        if (liveRecorder?.recording) {
+            liveRecorder.cancel();
+            syncRecordUi();
+        }
         rebuildAllVoiceMixerStrips();
         // rebuild the lane DOM now that voice.channel is linked
         buildAllLanes(lanes, state);

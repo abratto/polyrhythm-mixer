@@ -34,7 +34,11 @@
                     </section>
                     <section class="help-topic">
                         <h3>Play voices from the keyboard</h3>
-                        <p>Click <strong>Live Keys</strong> in the transport bar to turn on keyboard voice triggering. Keys <strong>1</strong>–<strong>9</strong> and <strong>0</strong> play Voices 1–10 in their current top-to-bottom order, using each voice's instrument and volume — even while that voice is muted or soloed. Click <strong>Live Keys</strong> again to turn it off. Typing in fields and open dialogs are ignored.</p>
+                        <p>Click <strong>Live Keys</strong> in the transport bar to turn on keyboard voice triggering. Keys <strong>1</strong>–<strong>9</strong> and <strong>0</strong> play Voices 1–10 in their current top-to-bottom order, using each voice's instrument and volume — even while that voice is muted or soloed. Touch devices show tappable pads for the same voices above the list. Click <strong>Live Keys</strong> again to turn it off. Typing in fields and open dialogs are ignored.</p>
+                    </section>
+                    <section class="help-topic">
+                        <h3>Record a live performance</h3>
+                        <p>Press <strong>Rec</strong> beside Live Keys to start playback and capture what you play into the phrase cycle visible when recording starts. Each hit snaps to that voice's group cell; set <strong>Record Snap</strong> in Controls to cell halves (÷2), triplets (÷3), or quarters (÷4) for sub-cell hits. <strong>Record Mode</strong> chooses Overdub (keep existing hits) or Replace (clear the touched voice's target cycle first). Press <strong>Rec</strong> again to apply the take, or transport Stop to apply and stop.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Add another voice</h3>
@@ -113,6 +117,7 @@
                         <div id="miniPlayhead" class="mini-playhead-dot"></div>
                     </div>
                 </div>
+                <button id="recordBtn" type="button" class="transport-btn record-btn" aria-pressed="false" title="Record live keys and pads into the visible voice cycle"><span class="record-dot" aria-hidden="true"></span><span class="record-label">Rec</span></button>
                 <button id="liveKeysBtn" type="button" class="transport-btn live-keys-btn" aria-pressed="false" title="Live Keys off — click to play Voices 1–10 with keys 1–9 and 0"><span class="live-keys-label">Live Keys</span><span class="live-keys-state" aria-hidden="true">Off</span></button>
             </div>
         </div>
@@ -137,6 +142,22 @@
             <label class="theme-picker">
                 <span class="theme-select-label">Theme</span>
                 <select id="themeSelect" class="theme-select" aria-label="Color theme"></select>
+            </label>
+            <label class="theme-picker record-option-picker">
+                <span class="theme-select-label">Record Snap</span>
+                <select id="recordQuantize" class="theme-select" aria-label="Recording snap grid">
+                    <option value="1" selected>Voice cells</option>
+                    <option value="2">Halves (÷2)</option>
+                    <option value="3">Triplets (÷3)</option>
+                    <option value="4">Quarters (÷4)</option>
+                </select>
+            </label>
+            <label class="theme-picker record-option-picker">
+                <span class="theme-select-label">Record Mode</span>
+                <select id="recordMode" class="theme-select" aria-label="Recording mode">
+                    <option value="overdub" selected>Overdub</option>
+                    <option value="replace">Replace touched voices</option>
+                </select>
             </label>
         </div>
         <div class="toolbar-group toolbar-brand-group">
@@ -301,6 +322,7 @@
                 <span class="grouping-lanes-sub">Each voice divides the shared cycle into equal groups — instrument, pattern, cell detail, and phrase length stay per voice</span>
             </div>
 
+            <div id="livePadStrip" class="live-pad-strip" role="group" aria-label="Live voice pads"></div>
             <div id="groupingLanesContainer" class="grouping-lanes"></div>
         </section>
         </div>
