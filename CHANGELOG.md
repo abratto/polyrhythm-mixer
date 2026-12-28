@@ -1,4 +1,19 @@
 # Changelog
+## v1.45.0 — 2026-12-28
+
+### Changed
+- **Refreshed Help content.** Quick start and detailed topics now cover Live Keys, touch pads, recording, Record Snap, Quantize vs Preserve feel, feel indicators, multi-cycle recording, and saved/shared feel offsets.
+- **Polyrhythm heading.** Renamed the "Rhythm Tracks" section to **Polyrhythm** to match the Meter A/B framework controls beside it; updated related mobile-editor/accessibility labels and README wording.
+- **Flag-theme visual polish.** Verified core flag colors and improved theme identity, readability, and palette variety:
+  - Ghana: red/gold/green band background with warm near-black panels.
+  - Cuba: red hoist wedge over navy with pale star-like borders.
+  - Dominican Republic: quartered red/blue background with white cross; red panels and blue active controls.
+  - Haiti: horizontal blue-over-red background with navy panels and red accents.
+  - Puerto Rico: red/white stripe background with blue triangle and higher-contrast active red.
+  - Jamaica: black-dominant panels, gold saltire background, green accents.
+  - Nigeria: vertical green/white/green background with varied green/white voice colors.
+  - Removed duplicate voice-lane colors, brightened title gradients, and improved active-control contrast.
+
 ## v1.44.0 — 2026-12-28
 
 ### Added
