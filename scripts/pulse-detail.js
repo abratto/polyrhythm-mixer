@@ -116,7 +116,10 @@ export function hasFeelOffsetsInCell(voice, cellIndex) {
     const i = ((cellIndex % arr.length) + arr.length) % arr.length;
     const entry = arr[i];
     if (!entry || typeof entry !== 'object') return false;
-    return Object.keys(entry).some(key => clampFeelOffset(entry[key]) !== 0);
+    for (const key in entry) {
+        if (Object.prototype.hasOwnProperty.call(entry, key) && clampFeelOffset(entry[key]) !== 0) return true;
+    }
+    return false;
 }
 
 /** Stores (or clears, when offset is 0) the timing offset for one hit slot. */
