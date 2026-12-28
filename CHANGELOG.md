@@ -1,4 +1,14 @@
 # Changelog
+## v1.43.0 — 2026-12-28
+
+### Added
+- **Quantized live recording.** Press **Rec** beside Live Keys to start playback, enable audio, and capture keyboard or pad hits into each voice's pattern. Hits snap to that voice's group cells, or to cell halves (÷2), triplets (÷3), or quarters (÷4) chosen with **Record Snap**; sub-cell hits automatically create/update cell subdivisions. **Record Mode** supports Overdub or Replace touched voices. Recording spans phrase cycles in timeline order across 2–8 cycle phrases, and takes apply when stopping Rec or when transport Stop/Pause is used.
+- **Touch voice pads.** On touch/narrow layouts, enabling Live Keys reveals a compact pad strip above the voice list mirroring Voices 1–10 through the same audio, volume, and recording path as the physical number keys.
+- **Live recording tests and docs.** Added unit coverage for quantization/subdivision/replace/cycle mapping, browser smoke coverage for desktop recording and mobile pads, and Help/README documentation.
+
+### Fixed
+- **Phrase-cycle recording.** Multi-cycle voices no longer collapse a take into the starting cycle; hits record into their actual phrase cycle by timeline position, and any pinned cycle view returns to AUTO when recording starts.
+
 ## v1.42.0 — 2026-12-27
 
 ### Added
