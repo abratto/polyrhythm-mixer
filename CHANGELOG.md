@@ -1,4 +1,12 @@
 # Changelog
+## v1.44.0 — 2026-12-28
+
+### Added
+- **Human-feel recording.** New **Record Timing** option in Controls: **Quantize** keeps exact grid timing; **Preserve feel** stores each hit's signed early/late micro-timing as a fraction of its group cell, scaled with tempo. Recorded offsets are applied during scheduled playback, survive editing operations, and are stored sparsely only for hits that have feel.
+- **Feel indicators.** Steps with recorded offsets show a dotted outline and a tooltip such as `Human feel: onset early 14% of cell`.
+- **Payload v12.** Save/share payloads carry optional sparse `ft` micro-timing entries (`[cellIndex, slot, offset]`); older payloads migrate with zero offsets.
+- **Tests.** Added unit coverage for residual offsets, sub-hit offsets, quantize-vs-feel clearing, remapping/pruning on division changes, replace/overdub behavior, and browser share round-tripping of recorded feel.
+
 ## v1.43.0 — 2026-12-28
 
 ### Added
