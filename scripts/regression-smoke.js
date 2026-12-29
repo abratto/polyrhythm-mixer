@@ -940,6 +940,18 @@ async function run() {
         await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
         assert(await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count() === phraseCellCount,
             'Apply-all should also divide every cell in the other phrase cycle.');
+
+        // Clear all cells is also phrase-wide.
+        const clearAllCellsBtn = page.locator(`${cellDetailPhraseRow} .pulse-clear-detail-btn`).filter({ hasText: 'Clear all cells' });
+        assert((await clearAllCellsBtn.getAttribute('title') || '').includes('across 2 cycles'),
+            'Clear-all should describe its whole-phrase scope.');
+        await clearAllCellsBtn.click();
+        assert(await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count() === 0 &&
+            await clearAllCellsBtn.isDisabled(),
+            'Clear-all should clear cell subdivisions in the visible phrase cycle.');
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Previous cycle"]`).click();
+        assert(await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count() === 0,
+            'Clear-all should also clear cell subdivisions in the other phrase cycle while keeping onsets.');
         await page.locator('#resetBtn').click();
         await waitForApp();
         assert(await page.locator(`${cellDetailPhraseRow} .grouping-cycles-select`).inputValue() === '1',

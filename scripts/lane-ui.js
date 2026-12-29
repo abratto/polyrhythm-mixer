@@ -1695,13 +1695,16 @@ function buildPulseEditor(lane, state) {
     clearAllBtn.type = 'button';
     clearAllBtn.className = 'pulse-clear-detail-btn';
     clearAllBtn.textContent = 'Clear all cells';
-    clearAllBtn.title = `Clear every cell's subdivision and sub-hits of Voice ${vi + 1}${cycleSuffix} (keeps cell onsets)`;
-    const hasVoiceDetail = Array.from({ length: teeth }, (_, i) => cycleStart + i)
+    clearAllBtn.title = phraseCycles > 1
+        ? `Clear every cell's subdivision and sub-hits across ${phraseCycles} cycles of Voice ${vi + 1} (keeps cell onsets)`
+        : `Clear every cell's subdivision and sub-hits of Voice ${vi + 1} (keeps cell onsets)`;
+    const hasVoiceDetail = Array.from({ length: detailCells }, (_, i) => i)
         .some(i => voicePulseDivision(voice, i) > 1 || (subMaskAt(voice, i) | 0) !== 0);
     clearAllBtn.disabled = !hasVoiceDetail;
     clearAllBtn.addEventListener('click', () => {
-        const liveStart = laneVisibleCycle(lane, state) * teeth;
-        for (let i = 0; i < teeth; i++) clearVoiceCellDetail(voice, detailCells, liveStart + i);
+        // Like "All groups ÷N", "Clear all cells" is phrase-wide: clear
+        // subdivision detail in every phrase cycle, keeping cell onsets.
+        for (let i = 0; i < detailCells; i++) clearVoiceCellDetail(voice, detailCells, i);
         buildMultiVoiceLane(lane, state);
     });
     const clipReadout = document.createElement('span');
