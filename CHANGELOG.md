@@ -1,4 +1,9 @@
 # Changelog
+## v1.46.1 — 2026-12-29
+
+### Changed
+- **Speaker icon for instrument audition.** Voice audition buttons now use an inline SVG speaker with sound waves instead of the `▶` play triangle, keeping transport Play/Pause visually distinct. Added subtle press feedback with reduced-motion support and updated Help/README wording.
+
 ## v1.46.0 — 2026-12-29
 
 ### Changed
