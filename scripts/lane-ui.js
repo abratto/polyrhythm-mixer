@@ -2456,6 +2456,10 @@ export function buildLane(lane, state) {
         buildGroupingLane(lane, state);
     }
     applyLaneMixState(lane);
+    // Grouping lanes live in a flat list where "Voice N" is positional, not
+    // local to the lane. Let the owner refresh cross-lane labels after any
+    // targeted rebuild (clear, randomize, reverse, paste, nudge, etc.).
+    if (typeof lane._afterBuild === 'function') lane._afterBuild();
 }
 
 /**

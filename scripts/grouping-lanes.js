@@ -466,8 +466,11 @@ function renderLaneRow(lane, index) {
     } else {
         container.appendChild(row);
     }
+    lane._afterBuild = () => {
+        const currentIndex = _deps.lanes.grouping.indexOf(lane);
+        if (currentIndex >= 0) refreshLaneRowLabels(lane, currentIndex, _deps.lanes.grouping.length);
+    };
     buildLane(lane, state);
-    refreshLaneRowLabels(lane, index, _deps.lanes.grouping.length);
 }
 
 /** Refreshes a lane row's positional voice labels and reorder button states. */

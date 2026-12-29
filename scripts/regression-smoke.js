@@ -657,6 +657,21 @@ async function run() {
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-phrase-record-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
+        // Clearing a later voice must keep its positional label (not reset to Voice 1).
+        const clearLabelRow = page.locator('#groupingLanesContainer .grouping-lane-row').nth(2);
+        await clearLabelRow.locator('.rail-toggle-btn').click();
+        await clearLabelRow.locator('.compact-clear-btn').click();
+        const clearLabelRowAfter = page.locator('#groupingLanesContainer .grouping-lane-row').nth(2);
+        assert(await clearLabelRowAfter.locator('.voice-label').textContent() === 'Voice 3' &&
+            await clearLabelRowAfter.locator('.voice-label').getAttribute('data-compact-label') === '3' &&
+            await clearLabelRowAfter.locator('.compact-clear-btn').getAttribute('title') === 'Clear voice 3',
+            'Clearing a later voice should preserve its positional Voice 3 label and controls.',
+            {
+                label: await clearLabelRowAfter.locator('.voice-label').textContent(),
+                compact: await clearLabelRowAfter.locator('.voice-label').getAttribute('data-compact-label'),
+                clearTitle: await clearLabelRowAfter.locator('.compact-clear-btn').getAttribute('title')
+            });
+
         // Preserve feel: early/late offset is stored on the hit and survives share/restore.
         await page.locator('#stopBtn').click();
         const feelRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
