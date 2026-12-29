@@ -1,4 +1,9 @@
 # Changelog
+## v1.45.1 — 2026-12-28
+
+### Fixed
+- **Voice labels after clearing.** Targeted rebuilds on a voice lane (Clear, Randomize, Reverse, Paste, and similar edits) now refresh the flat-list positional labels and controls immediately, so clearing Voice 7 keeps it labeled Voice 7 instead of temporarily showing Voice 1.
+
 ## v1.45.0 — 2026-12-28
 
 ### Changed
