@@ -334,6 +334,9 @@ async function run() {
             }
         });
         const auditionRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        assert(await auditionRow.locator('.voice-audition-btn svg.voice-audition-icon').count() === 1 &&
+            (await auditionRow.locator('.voice-audition-btn').innerText()).trim() === '',
+            'The instrument audition button should render a speaker SVG icon instead of a play triangle.');
         const soloRow = page.locator('#groupingLanesContainer .grouping-lane-row').nth(1);
         await auditionRow.locator('.step-btn.active').click();
         await auditionRow.locator('.rail-toggle-btn').click();

@@ -691,7 +691,11 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     const auditionBtn = document.createElement('button');
     auditionBtn.type = 'button';
     auditionBtn.className = 'voice-audition-btn';
-    auditionBtn.textContent = '▶';
+    auditionBtn.innerHTML = '<svg class="voice-audition-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">'
+        + '<path d="M4 9.5h3.4L12 5.6v12.8l-4.6-3.9H4z" fill="currentColor"/>'
+        + '<path d="M15.2 8.6a4.8 4.8 0 0 1 0 6.8M17.8 6.2a8.2 8.2 0 0 1 0 11.6" '
+        + 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'
+        + '</svg>';
     auditionBtn.title = `Play ${label.textContent} instrument`;
     auditionBtn.setAttribute('aria-label', auditionBtn.title);
     auditionBtn.addEventListener('click', () => {
