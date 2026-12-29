@@ -920,6 +920,26 @@ async function run() {
             same(cycleOneSecondCell, { active: true, ticks: [] }),
             'Each phrase cycle should retain only its own subdivision detail after switching cycles.',
             { cycleTwoSecondCell, cycleOneCellAgain, cycleOneSecondCell });
+
+        // Apply all groups ÷N is phrase-wide: it should reach every cell in every cycle.
+        await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
+        const applyAllCellDivision = page.locator(`${cellDetailPhraseRow} .pulse-apply-all-btn`);
+        assert((await applyAllCellDivision.getAttribute('title') || '').includes('across 2 cycles'),
+            'Apply-all should describe its whole-phrase scope.');
+        await applyAllCellDivision.click();
+        const phraseCellCount = Number(await page.locator(`${cellDetailPhraseRow} .grouping-count-select`).inputValue());
+        const applyAllState = {
+            stripDivided: await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count(),
+            stripTotal: await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn`).count(),
+            disabled: await page.locator(`${cellDetailPhraseRow} .pulse-apply-all-btn`).isDisabled(),
+            label: await page.locator(`${cellDetailPhraseRow} .pulse-apply-all-btn`).textContent()
+        };
+        assert(applyAllState.stripDivided === phraseCellCount && applyAllState.stripTotal === phraseCellCount &&
+            applyAllState.disabled,
+            'Apply-all should divide every cell in the visible cycle.', { phraseCellCount, ...applyAllState });
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
+        assert(await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn.has-division`).count() === phraseCellCount,
+            'Apply-all should also divide every cell in the other phrase cycle.');
         await page.locator('#resetBtn').click();
         await waitForApp();
         assert(await page.locator(`${cellDetailPhraseRow} .grouping-cycles-select`).inputValue() === '1',

@@ -1636,12 +1636,16 @@ function buildPulseEditor(lane, state) {
     applyAllBtn.type = 'button';
     applyAllBtn.className = 'pulse-apply-all-btn';
     applyAllBtn.textContent = `All ${spec.plural} ÷${division}`;
-    applyAllBtn.title = `Apply ÷${division} to all ${teeth} ${spec.plural}${cycleSuffix} of Voice ${vi + 1}`;
-    const allSameDivision = Array.from({ length: teeth }, (_, i) => voicePulseDivision(voice, cycleStart + i))
+    applyAllBtn.title = phraseCycles > 1
+        ? `Apply ÷${division} to all ${teeth * phraseCycles} ${spec.plural} across ${phraseCycles} cycles of Voice ${vi + 1}`
+        : `Apply ÷${division} to all ${teeth} ${spec.plural} of Voice ${vi + 1}`;
+    const allSameDivision = Array.from({ length: detailCells }, (_, i) => voicePulseDivision(voice, i))
         .every(d => d === division);
     applyAllBtn.disabled = allSameDivision;
     applyAllBtn.addEventListener('click', () => {
-        applyVoicePulseDivision(voice, detailCells, division, laneVisibleCycle(lane, state) * teeth, teeth);
+        // "All groups ÷N" is a phrase-wide operation: apply to every cell in
+        // every phrase cycle, not only the currently visible cycle.
+        applyVoicePulseDivision(voice, detailCells, division, 0, detailCells);
         buildMultiVoiceLane(lane, state);
     });
     divisionGroup.appendChild(applyAllBtn);
