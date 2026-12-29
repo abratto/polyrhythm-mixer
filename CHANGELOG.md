@@ -1,4 +1,11 @@
 # Changelog
+## v1.46.0 — 2026-12-29
+
+### Changed
+- **Phrase-wide division actions.** **All groups ÷N** now applies its selected division to every cell across the voice's entire phrase (all phrase cycles), not only the visible cycle. Its enabled state and tooltip reflect whole-phrase scope.
+- **Phrase-wide clear detail.** **Clear all cells** now clears subdivisions and sub-hits across every phrase cycle while keeping cell onsets, matching the scope of **All groups ÷N**. **Paste all** still targets the visible phrase cycle.
+- Help, README, and browser regression coverage updated for the phrase-wide behavior.
+
 ## v1.45.1 — 2026-12-28
 
 ### Fixed
