@@ -343,3 +343,63 @@ export function toggleSubHit(mask, slot) {
     if (!Number.isInteger(slot) || slot < 1) return mask;
     return (Number(mask) | 0) ^ (1 << slot);
 }
+
+/** Rotates sub-hit mask bits among slots 1..division-1, wrapping cyclically. */
+export function rotateSubHitMask(mask, division, direction = 1) {
+    const d = clampPulseDivision(division);
+    const source = clampSubMask(mask, d);
+    if (d <= 2 || !source) return source;
+    const dir = Number(direction) < 0 ? -1 : 1;
+    let out = 0;
+    for (let slot = 1; slot < d; slot++) {
+        if (!hasSubHit(source, slot)) continue;
+        let target = slot + dir;
+        if (target < 1) target = d - 1;
+        else if (target >= d) target = 1;
+        out |= 1 << target;
+    }
+    return clampSubMask(out, d);
+}
+
+/**
+ * Nudges one cell's sub-hits one sub-slot earlier (-1) or later (+1).
+ * Cell onset (slot 0) and its feel offset stay fixed; sub-hit feel offsets
+ * move with their rotated hits. Returns true when the cell changed.
+ */
+export function nudgeCellSubHits(voice, cells, cellIndex, direction = 1) {
+    if (!voice) return false;
+    ensureVoicePulseDetail(voice, cells);
+    const total = Array.isArray(voice.subMask) ? voice.subMask.length : 0;
+    if (!total) return false;
+    const i = ((cellIndex % total) + total) % total;
+    const d = clampPulseDivision(voice.pulseDivisions[i]);
+    if (d <= 2) return false;
+    const oldMask = clampSubMask(voice.subMask[i], d);
+    if (!oldMask) return false;
+    const dir = Number(direction) < 0 ? -1 : 1;
+    const nextMask = rotateSubHitMask(oldMask, d, dir);
+    if (nextMask === oldMask) return false;
+    voice.subMask[i] = nextMask;
+
+    const offsets = voice.feelOffsets;
+    if (Array.isArray(offsets) && offsets.length) {
+        const j = ((i % offsets.length) + offsets.length) % offsets.length;
+        const entry = offsets[j];
+        if (entry && typeof entry === 'object') {
+            const nextEntry = {};
+            const onset = clampFeelOffset(entry[0]);
+            if (onset) nextEntry[0] = onset;
+            for (let slot = 1; slot < d; slot++) {
+                if (!hasSubHit(oldMask, slot)) continue;
+                const offset = clampFeelOffset(entry[slot]);
+                if (!offset) continue;
+                let target = slot + dir;
+                if (target < 1) target = d - 1;
+                else if (target >= d) target = 1;
+                nextEntry[target] = offset;
+            }
+            offsets[j] = Object.keys(nextEntry).length ? nextEntry : null;
+        }
+    }
+    return true;
+}

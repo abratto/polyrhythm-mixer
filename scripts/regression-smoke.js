@@ -946,6 +946,26 @@ async function run() {
             'Each phrase cycle should retain only its own subdivision detail after switching cycles.',
             { cycleTwoSecondCell, cycleOneCellAgain, cycleOneSecondCell });
 
+        // Sub-hit nudge rotates extra slots around the fixed cell onset.
+        const activeSubSlots = () => page.locator(`${cellDetailPhraseRow} .pulse-slot-btn.active`)
+            .evaluateAll(btns => btns.map(btn => Number(btn.dataset.slot)).sort((a, b) => a - b));
+        await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn[data-pulse="2"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷4$/ }).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="1"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="2"]`).click();
+        assert(same(await activeSubSlots(), [0, 1, 2]),
+            'The ÷4 test cell should start with onset and sub-hits at slots 1 and 2.');
+        const nudgeLater = page.locator(`${cellDetailPhraseRow} .pulse-nudge-later-btn`);
+        const nudgeEarlier = page.locator(`${cellDetailPhraseRow} .pulse-nudge-earlier-btn`);
+        assert(await nudgeLater.isEnabled() && await nudgeEarlier.isEnabled(),
+            'Sub-hit nudge controls should enable for a divided cell with sub-hits.');
+        await nudgeLater.click();
+        assert(same(await activeSubSlots(), [0, 2, 3]),
+            'Nudging sub-hits later should move slots 1,2 to 2,3 while keeping the onset.');
+        await nudgeEarlier.click();
+        assert(same(await activeSubSlots(), [0, 1, 2]),
+            'Nudging sub-hits earlier should reverse the rotation while keeping the onset.');
+
         // Apply all groups ÷N is phrase-wide: it should reach every cell in every cycle.
         await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
         const applyAllCellDivision = page.locator(`${cellDetailPhraseRow} .pulse-apply-all-btn`);

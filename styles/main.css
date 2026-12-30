@@ -5928,6 +5928,34 @@
             color: var(--accent-a-fg);
             box-shadow: 0 0 8px rgba(255, 145, 0, 0.55);
         }
+        .pulse-editor-subhit-nudge {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .pulse-nudge-btn {
+            min-width: 28px;
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: var(--btn-fg);
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .pulse-nudge-btn:hover:not(:disabled) {
+            border-color: #ffffff;
+            background: #3a3a4c;
+            color: #ffffff;
+        }
+        .pulse-nudge-btn:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
         .pulse-editor-readout {
             font-size: 10px;
             font-weight: 600;
@@ -6180,7 +6208,8 @@
             border-color: #ffb866;
         }
         @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) {
-            .pulse-cell-btn {
+            .pulse-cell-btn,
+            .pulse-nudge-btn {
                 height: 32px;
                 padding: 0 10px;
             }

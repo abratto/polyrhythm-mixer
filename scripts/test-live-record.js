@@ -10,7 +10,7 @@ import {
 } from './live-record.js';
 import {
     getFeelOffset, setFeelOffset, clampFeelOffset, remapFeelCellForDivision,
-    pruneFeelCellForDivision, clearVoiceCellDetail
+    pruneFeelCellForDivision, clearVoiceCellDetail, rotateSubHitMask, nudgeCellSubHits
 } from './pulse-detail.js';
 
 // Voice-cell snapping (nearest group cell).
@@ -310,6 +310,33 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(getFeelOffset(voice, 0, 0), 0, 'Clear cell removes onset feel offset');
     assert.equal(getFeelOffset(voice, 0, 1), 0, 'Clear cell removes sub-hit feel offset');
     assert.equal(voice.feelOffsets[0], null);
+}
+
+// Sub-hit nudge rotates extra slots only, keeps the onset, and carries feel offsets.
+{
+    assert.equal(rotateSubHitMask((1 << 1) | (1 << 2), 4, 1), (1 << 2) | (1 << 3));
+    assert.equal(rotateSubHitMask((1 << 2) | (1 << 3), 4, 1), (1 << 3) | (1 << 1));
+    assert.equal(rotateSubHitMask((1 << 1) | (1 << 2), 4, -1), (1 << 3) | (1 << 1));
+    assert.equal(rotateSubHitMask(1 << 1, 3, 1), 1 << 2);
+    assert.equal(rotateSubHitMask(1 << 1, 2, 1), 1 << 1);
+
+    const voice = {
+        selected: [true, false],
+        pulseDivisions: [4, 4],
+        subMask: [(1 << 1) | (1 << 2), 1 << 1],
+        feelOffsets: [{ 0: 0.1, 1: -0.05, 2: 0.08 }, { 1: 0.03 }]
+    };
+    assert.equal(nudgeCellSubHits(voice, 2, 0, 1), true);
+    assert.equal(voice.subMask[0], (1 << 2) | (1 << 3));
+    assert.equal(voice.subMask[1], 1 << 1, 'other cells stay untouched');
+    assert.deepEqual(voice.feelOffsets[0], { 0: 0.1, 2: -0.05, 3: 0.08 });
+    assert.deepEqual(voice.feelOffsets[1], { 1: 0.03 });
+    assert.equal(nudgeCellSubHits(voice, 2, 0, -1), true);
+    assert.equal(voice.subMask[0], (1 << 1) | (1 << 2));
+    assert.deepEqual(voice.feelOffsets[0], { 0: 0.1, 1: -0.05, 2: 0.08 });
+
+    const noSubHits = { selected: [true], pulseDivisions: [4], subMask: [0], feelOffsets: [null] };
+    assert.equal(nudgeCellSubHits(noSubHits, 1, 0, 1), false);
 }
 
 // Overdub leaves untouched cells' feel offsets intact; replace clears the touched cycle.
