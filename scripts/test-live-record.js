@@ -10,7 +10,7 @@ import {
 } from './live-record.js';
 import {
     getFeelOffset, setFeelOffset, clampFeelOffset, remapFeelCellForDivision,
-    pruneFeelCellForDivision, clearVoiceCellDetail, rotateSubHitMask, nudgeCellSubHits
+    pruneFeelCellForDivision, clearVoiceCellDetail, rotateCellHitMask, nudgeCellHits, nudgeAllCellHits
 } from './pulse-detail.js';
 
 // Voice-cell snapping (nearest group cell).
@@ -312,13 +312,16 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(voice.feelOffsets[0], null);
 }
 
-// Sub-hit nudge rotates extra slots only, keeps the onset, and carries feel offsets.
+// Cell hit nudge rotates the full slot ring (onset + sub-hits), including ÷2.
 {
-    assert.equal(rotateSubHitMask((1 << 1) | (1 << 2), 4, 1), (1 << 2) | (1 << 3));
-    assert.equal(rotateSubHitMask((1 << 2) | (1 << 3), 4, 1), (1 << 3) | (1 << 1));
-    assert.equal(rotateSubHitMask((1 << 1) | (1 << 2), 4, -1), (1 << 3) | (1 << 1));
-    assert.equal(rotateSubHitMask(1 << 1, 3, 1), 1 << 2);
-    assert.equal(rotateSubHitMask(1 << 1, 2, 1), 1 << 1);
+    assert.deepEqual(rotateCellHitMask(true, 0, 2, 1),
+        { onset: false, mask: 1 << 1, changed: true });
+    assert.deepEqual(rotateCellHitMask(false, 1 << 1, 2, 1),
+        { onset: true, mask: 0, changed: true });
+    assert.deepEqual(rotateCellHitMask(true, (1 << 1) | (1 << 2), 4, 1),
+        { onset: false, mask: (1 << 1) | (1 << 2) | (1 << 3), changed: true });
+    assert.deepEqual(rotateCellHitMask(true, (1 << 1) | (1 << 2), 4, -1),
+        { onset: true, mask: (1 << 1) | (1 << 3), changed: true });
 
     const voice = {
         selected: [true, false],
@@ -326,17 +329,38 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
         subMask: [(1 << 1) | (1 << 2), 1 << 1],
         feelOffsets: [{ 0: 0.1, 1: -0.05, 2: 0.08 }, { 1: 0.03 }]
     };
-    assert.equal(nudgeCellSubHits(voice, 2, 0, 1), true);
-    assert.equal(voice.subMask[0], (1 << 2) | (1 << 3));
+    assert.equal(nudgeCellHits(voice, 2, 0, 1), true);
+    assert.equal(voice.selected[0], false);
+    assert.equal(voice.subMask[0], (1 << 1) | (1 << 2) | (1 << 3));
     assert.equal(voice.subMask[1], 1 << 1, 'other cells stay untouched');
-    assert.deepEqual(voice.feelOffsets[0], { 0: 0.1, 2: -0.05, 3: 0.08 });
+    assert.deepEqual(voice.feelOffsets[0], { 1: 0.1, 2: -0.05, 3: 0.08 });
     assert.deepEqual(voice.feelOffsets[1], { 1: 0.03 });
-    assert.equal(nudgeCellSubHits(voice, 2, 0, -1), true);
+    assert.equal(nudgeCellHits(voice, 2, 0, -1), true);
+    assert.equal(voice.selected[0], true);
     assert.equal(voice.subMask[0], (1 << 1) | (1 << 2));
     assert.deepEqual(voice.feelOffsets[0], { 0: 0.1, 1: -0.05, 2: 0.08 });
 
-    const noSubHits = { selected: [true], pulseDivisions: [4], subMask: [0], feelOffsets: [null] };
-    assert.equal(nudgeCellSubHits(noSubHits, 1, 0, 1), false);
+    // A ÷2 cell with only its first subdivision selected moves across slots.
+    const halfCell = { selected: [false], pulseDivisions: [2], subMask: [1 << 1], feelOffsets: [null] };
+    assert.equal(nudgeCellHits(halfCell, 1, 0, 1), true);
+    assert.equal(halfCell.selected[0], true);
+    assert.equal(halfCell.subMask[0], 0);
+
+    const noHits = { selected: [false], pulseDivisions: [4], subMask: [0], feelOffsets: [null] };
+    assert.equal(nudgeCellHits(noHits, 1, 0, 1), false);
+
+    const all = {
+        selected: [true, false, false],
+        pulseDivisions: [2, 4, 4],
+        subMask: [0, 1 << 1, 0],
+        feelOffsets: [null, { 1: 0.06 }, null]
+    };
+    assert.equal(nudgeAllCellHits(all, 3, 1), true);
+    assert.equal(all.selected[0], false);
+    assert.equal(all.subMask[0], 1 << 1);
+    assert.equal(all.subMask[1], 1 << 2);
+    assert.deepEqual(all.feelOffsets[1], { 2: 0.06 });
+    assert.equal(all.subMask[2], 0, 'empty cells stay empty');
 }
 
 // Overdub leaves untouched cells' feel offsets intact; replace clears the touched cycle.

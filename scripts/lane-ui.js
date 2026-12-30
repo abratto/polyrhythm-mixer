@@ -19,7 +19,7 @@ import {
     ensureVoicePulseDetail, resetVoicePulseDetail, clearVoiceCellDetail, resizeVoicePulseDetail, applyVoicePulseDivision,
     subMaskAt, hasSubHit, toggleSubHit, readPulseCell, writePulseCell, countPulseCellHits,
     clearFeelSlot, clearAllFeelOffsets, pruneFeelCellForDivision, hasFeelOffsetsInCell, getFeelOffset, clearFeelCell,
-    nudgeCellSubHits
+    nudgeCellHits, nudgeAllCellHits
 } from './pulse-detail.js';
 
 /**
@@ -1654,38 +1654,66 @@ function buildPulseEditor(lane, state) {
         buildMultiVoiceLane(lane, state);
     });
     divisionGroup.appendChild(applyAllBtn);
-    const subHitMask = subMaskAt(voice, detailIndex);
-    const canNudgeSubHits = division > 2 && subHitMask !== 0;
+    const hasNudgeableHit = (index) => voicePulseDivision(voice, index) > 1 &&
+        (!!voice.selected?.[index] || subMaskAt(voice, index) !== 0);
+    const canNudgeCell = hasNudgeableHit(detailIndex);
+    const canNudgeAll = Array.from({ length: detailCells }, (_, i) => i).some(hasNudgeableHit);
     const subHitNudge = document.createElement('div');
     subHitNudge.className = 'pulse-editor-subhit-nudge';
     subHitNudge.setAttribute('role', 'group');
-    subHitNudge.setAttribute('aria-label', 'Nudge sub-hits one slot earlier or later');
+    subHitNudge.setAttribute('aria-label', 'Nudge cell hits one subdivision slot earlier or later');
     const subHitNudgeLabel = document.createElement('span');
     subHitNudgeLabel.className = 'pulse-editor-field-label';
-    subHitNudgeLabel.textContent = 'Nudge sub-hits';
+    subHitNudgeLabel.textContent = 'Nudge cell hits';
     const nudgeEarlierBtn = document.createElement('button');
     nudgeEarlierBtn.type = 'button';
     nudgeEarlierBtn.className = 'pulse-nudge-btn pulse-nudge-earlier-btn';
     nudgeEarlierBtn.textContent = '←';
-    nudgeEarlierBtn.title = 'Move sub-hits one sub-slot earlier (wraps among sub-slots; cell onset stays put)';
-    nudgeEarlierBtn.setAttribute('aria-label', 'Nudge sub-hits earlier');
-    nudgeEarlierBtn.disabled = !canNudgeSubHits;
+    nudgeEarlierBtn.title = 'Move all hits in this cell one subdivision slot earlier (wraps across ÷N slots, including the cell onset)';
+    nudgeEarlierBtn.setAttribute('aria-label', 'Nudge this cell earlier');
+    nudgeEarlierBtn.disabled = !canNudgeCell;
     nudgeEarlierBtn.addEventListener('click', () => {
         const liveIndex = laneVisibleCycle(lane, state) * teeth + pulse;
-        if (nudgeCellSubHits(voice, detailCells, liveIndex, -1)) buildMultiVoiceLane(lane, state);
+        if (nudgeCellHits(voice, detailCells, liveIndex, -1)) buildMultiVoiceLane(lane, state);
     });
     const nudgeLaterBtn = document.createElement('button');
     nudgeLaterBtn.type = 'button';
     nudgeLaterBtn.className = 'pulse-nudge-btn pulse-nudge-later-btn';
     nudgeLaterBtn.textContent = '→';
-    nudgeLaterBtn.title = 'Move sub-hits one sub-slot later (wraps among sub-slots; cell onset stays put)';
-    nudgeLaterBtn.setAttribute('aria-label', 'Nudge sub-hits later');
-    nudgeLaterBtn.disabled = !canNudgeSubHits;
+    nudgeLaterBtn.title = 'Move all hits in this cell one subdivision slot later (wraps across ÷N slots, including the cell onset)';
+    nudgeLaterBtn.setAttribute('aria-label', 'Nudge this cell later');
+    nudgeLaterBtn.disabled = !canNudgeCell;
     nudgeLaterBtn.addEventListener('click', () => {
         const liveIndex = laneVisibleCycle(lane, state) * teeth + pulse;
-        if (nudgeCellSubHits(voice, detailCells, liveIndex, 1)) buildMultiVoiceLane(lane, state);
+        if (nudgeCellHits(voice, detailCells, liveIndex, 1)) buildMultiVoiceLane(lane, state);
     });
-    subHitNudge.append(subHitNudgeLabel, nudgeEarlierBtn, nudgeLaterBtn);
+    const nudgeAllEarlierBtn = document.createElement('button');
+    nudgeAllEarlierBtn.type = 'button';
+    nudgeAllEarlierBtn.className = 'pulse-nudge-btn pulse-nudge-all-btn pulse-nudge-all-earlier-btn';
+    nudgeAllEarlierBtn.textContent = 'All ←';
+    nudgeAllEarlierBtn.title = 'Move hits in every cell of the phrase one subdivision slot earlier';
+    nudgeAllEarlierBtn.setAttribute('aria-label', 'Nudge all subdivision cells earlier');
+    nudgeAllEarlierBtn.disabled = !canNudgeAll;
+    nudgeAllEarlierBtn.addEventListener('click', () => {
+        if (nudgeAllCellHits(voice, detailCells, -1)) buildMultiVoiceLane(lane, state);
+    });
+    const nudgeAllLaterBtn = document.createElement('button');
+    nudgeAllLaterBtn.type = 'button';
+    nudgeAllLaterBtn.className = 'pulse-nudge-btn pulse-nudge-all-btn pulse-nudge-all-later-btn';
+    nudgeAllLaterBtn.textContent = 'All →';
+    nudgeAllLaterBtn.title = 'Move hits in every cell of the phrase one subdivision slot later';
+    nudgeAllLaterBtn.setAttribute('aria-label', 'Nudge all subdivision cells later');
+    nudgeAllLaterBtn.disabled = !canNudgeAll;
+    nudgeAllLaterBtn.addEventListener('click', () => {
+        if (nudgeAllCellHits(voice, detailCells, 1)) buildMultiVoiceLane(lane, state);
+    });
+    subHitNudge.append(
+        subHitNudgeLabel,
+        nudgeEarlierBtn,
+        nudgeLaterBtn,
+        nudgeAllEarlierBtn,
+        nudgeAllLaterBtn
+    );
 
     const readout = document.createElement('span');
     readout.className = 'pulse-editor-readout';
@@ -1836,10 +1864,12 @@ function buildPulseEditor(lane, state) {
             if (!on) clearFeelSlot(voice, liveIndex, k);
             btn.classList.toggle('active', on);
             btn.setAttribute('aria-pressed', String(on));
-            const canNudgeNow = voicePulseDivision(voice, liveIndex) > 2 &&
-                subMaskAt(voice, liveIndex) !== 0;
+            const canNudgeNow = hasNudgeableHit(liveIndex);
             nudgeEarlierBtn.disabled = !canNudgeNow;
             nudgeLaterBtn.disabled = !canNudgeNow;
+            const canNudgeAllNow = Array.from({ length: detailCells }, (_, i) => i).some(hasNudgeableHit);
+            nudgeAllEarlierBtn.disabled = !canNudgeAllNow;
+            nudgeAllLaterBtn.disabled = !canNudgeAllNow;
             // Reflect the change on the matching master-lane pulse button
             // directly — no full lane rebuild is needed for a single slot tap.
             const stepBtn = voice.buttons?.[pulse];

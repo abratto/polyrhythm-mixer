@@ -960,11 +960,53 @@ async function run() {
         assert(await nudgeLater.isEnabled() && await nudgeEarlier.isEnabled(),
             'Sub-hit nudge controls should enable for a divided cell with sub-hits.');
         await nudgeLater.click();
-        assert(same(await activeSubSlots(), [0, 2, 3]),
-            'Nudging sub-hits later should move slots 1,2 to 2,3 while keeping the onset.');
+        assert(same(await activeSubSlots(), [1, 2, 3]),
+            'Nudging a cell later should rotate onset+sub-hits across all ÷N slots.');
         await nudgeEarlier.click();
         assert(same(await activeSubSlots(), [0, 1, 2]),
-            'Nudging sub-hits earlier should reverse the rotation while keeping the onset.');
+            'Nudging a cell earlier should reverse the full-slot rotation.');
+
+        // A ÷2 cell whose only hit is the first subdivision must still move.
+        await page.locator(`${cellDetailPhraseRow} .pulse-strip-btn[data-pulse="3"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="0"]`).click();
+        await page.locator(`${cellDetailPhraseRow} .pulse-slot-btn[data-slot="1"]`).click();
+        assert(same(await activeSubSlots(), [1]),
+            'The ÷2 test cell should have only its first subdivision selected.');
+        await nudgeLater.click();
+        assert(same(await activeSubSlots(), [0]),
+            'Nudging a ÷2 cell later should move its sub-beat into the cell onset.');
+        await nudgeEarlier.click();
+        assert(same(await activeSubSlots(), [1]),
+            'Nudging a ÷2 cell earlier should move it back to the subdivision.');
+
+        // Nudge all rotates every divided cell across the whole phrase.
+        const cellTicks = () => page.locator(`${cellDetailPhraseRow} .voice-row:first-child .step-btn`)
+            .evaluateAll(btns => btns.map(btn => ({
+                onset: btn.classList.contains('active'),
+                ticks: Array.from(btn.querySelectorAll('.pulse-subtick')).map(t => t.classList.contains('is-hit'))
+            })));
+        const rotateTicksRight = (cells) => cells.map(cell => {
+            if (!cell.ticks.length) return cell;
+            const next = new Array(cell.ticks.length).fill(false);
+            cell.ticks.forEach((on, i) => {
+                if (on) next[(i + 1) % next.length] = true;
+            });
+            return { onset: next[0], ticks: next };
+        });
+        const cycleOneBeforeNudgeAll = await cellTicks();
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
+        const cycleTwoBeforeNudgeAll = await cellTicks();
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Previous cycle"]`).click();
+        const nudgeAllLater = page.locator(`${cellDetailPhraseRow} .pulse-nudge-all-later-btn`);
+        assert(await nudgeAllLater.isEnabled(), 'Nudge-all should enable when any cell has subdivided hits.');
+        await nudgeAllLater.click();
+        assert(same(await cellTicks(), rotateTicksRight(cycleOneBeforeNudgeAll)),
+            'Nudge-all should rotate every divided cell in the visible phrase cycle.');
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Next cycle"]`).click();
+        assert(same(await cellTicks(), rotateTicksRight(cycleTwoBeforeNudgeAll)),
+            'Nudge-all should rotate every divided cell in the other phrase cycle too.');
+        await page.locator(`${cellDetailPhraseRow} .cycle-nav-btn[title="Previous cycle"]`).click();
 
         // Apply all groups ÷N is phrase-wide: it should reach every cell in every cycle.
         await page.locator(`${cellDetailPhraseRow} .pulse-division-btn`).filter({ hasText: /^÷2$/ }).click();

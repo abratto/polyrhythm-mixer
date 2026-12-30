@@ -5945,7 +5945,12 @@
             font-size: 12px;
             font-weight: 800;
             line-height: 1;
+            white-space: nowrap;
             cursor: pointer;
+        }
+        .pulse-nudge-all-btn {
+            padding: 0 7px;
+            font-size: 11px;
         }
         .pulse-nudge-btn:hover:not(:disabled) {
             border-color: #ffffff;
