@@ -10,7 +10,7 @@ import {
 } from './live-record.js';
 import {
     getFeelOffset, setFeelOffset, clampFeelOffset, remapFeelCellForDivision,
-    pruneFeelCellForDivision
+    pruneFeelCellForDivision, clearVoiceCellDetail
 } from './pulse-detail.js';
 
 // Voice-cell snapping (nearest group cell).
@@ -293,6 +293,23 @@ assert.equal(quantizeToLaneGrid({ pulseFloat: NaN, frameTeeth: 12, groupCount: 6
     assert.equal(clampFeelOffset(2), 0.5);
     assert.equal(clampFeelOffset(-2), -0.5);
     assert.equal(clampFeelOffset(0), 0);
+}
+
+// Clear cell / Clear all cells also remove the onset's feel offset, restoring grid timing.
+{
+    const voice = {
+        selected: [true, false],
+        pulseDivisions: [4, 1],
+        subMask: [1 << 1, 0],
+        feelOffsets: [{ 0: 0.12, 1: -0.08 }, null]
+    };
+    clearVoiceCellDetail(voice, 2, 0);
+    assert.equal(voice.selected[0], true, 'Clear cell keeps the onset hit');
+    assert.equal(voice.pulseDivisions[0], 1);
+    assert.equal(voice.subMask[0], 0);
+    assert.equal(getFeelOffset(voice, 0, 0), 0, 'Clear cell removes onset feel offset');
+    assert.equal(getFeelOffset(voice, 0, 1), 0, 'Clear cell removes sub-hit feel offset');
+    assert.equal(voice.feelOffsets[0], null);
 }
 
 // Overdub leaves untouched cells' feel offsets intact; replace clears the touched cycle.

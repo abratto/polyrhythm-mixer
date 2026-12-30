@@ -1688,7 +1688,8 @@ function buildPulseEditor(lane, state) {
     clearCellBtn.className = 'pulse-clear-detail-btn';
     clearCellBtn.textContent = 'Clear cell';
     clearCellBtn.title = `Clear ${spec.singular} ${pulse + 1}'s subdivision and sub-hits for Voice ${vi + 1} (keeps its onset)`;
-    const cellHasDetail = division > 1 || (subMaskAt(voice, detailIndex) | 0) !== 0;
+    const cellHasDetail = division > 1 || (subMaskAt(voice, detailIndex) | 0) !== 0 ||
+        hasFeelOffsetsInCell(voice, detailIndex);
     clearCellBtn.disabled = !cellHasDetail;
     clearCellBtn.addEventListener('click', () => {
         const liveIndex = laneVisibleCycle(lane, state) * teeth + pulse;
@@ -1703,7 +1704,8 @@ function buildPulseEditor(lane, state) {
         ? `Clear every cell's subdivision and sub-hits across ${phraseCycles} cycles of Voice ${vi + 1} (keeps cell onsets)`
         : `Clear every cell's subdivision and sub-hits of Voice ${vi + 1} (keeps cell onsets)`;
     const hasVoiceDetail = Array.from({ length: detailCells }, (_, i) => i)
-        .some(i => voicePulseDivision(voice, i) > 1 || (subMaskAt(voice, i) | 0) !== 0);
+        .some(i => voicePulseDivision(voice, i) > 1 || (subMaskAt(voice, i) | 0) !== 0 ||
+            hasFeelOffsetsInCell(voice, i));
     clearAllBtn.disabled = !hasVoiceDetail;
     clearAllBtn.addEventListener('click', () => {
         // Like "All groups ÷N", "Clear all cells" is phrase-wide: clear

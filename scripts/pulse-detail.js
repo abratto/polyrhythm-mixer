@@ -236,8 +236,9 @@ export function clearVoiceCellDetail(voice, mainTeeth, pulseIndex) {
     const i = ((pulseIndex % teeth) + teeth) % teeth;
     voice.pulseDivisions[i] = 1;
     voice.subMask[i] = 0;
-    // Clear sub-hit offsets but keep any feel offset on the cell onset.
-    pruneFeelCellForDivision(voice, i, 1);
+    // Clearing cell detail restores the cell's timing to the plain grid too,
+    // including any feel offset on the kept onset.
+    clearFeelCell(voice, i);
     return voice;
 }
 

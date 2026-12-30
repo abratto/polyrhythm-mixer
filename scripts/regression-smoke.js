@@ -712,6 +712,28 @@ async function run() {
             'Shared and restored rhythms should preserve recorded micro-timing offsets.',
             { recordedFeelTitle });
 
+        // Clearing cell detail or the whole voice must remove feel timing, even on an onset.
+        await sharedFeelRow.locator('.rail-toggle-btn').click();
+        await sharedFeelRow.locator('.pulse-detail-toggle-btn').click();
+        const clearFeelCellBtn = sharedFeelRow.locator('.pulse-clear-detail-btn').filter({ hasText: /^Clear cell$/ });
+        assert(await clearFeelCellBtn.isEnabled(),
+            'Clear cell should be available when the cell only has a feel offset.');
+        await clearFeelCellBtn.click();
+        assert(await sharedFeelRow.locator('.step-btn.active').count() === 1 &&
+            await sharedFeelRow.locator('.step-btn.has-feel-offset').count() === 0 &&
+            !((await sharedFeelRow.locator('.step-btn').first().getAttribute('title')) || '').startsWith('Human feel:'),
+            'Clear cell should keep the onset but reset its feel timing to the plain grid.');
+        await sharedFeelRow.locator('.pulse-detail-toggle-btn').click();
+        await sharedFeelRow.locator('.compact-clear-btn').click();
+        assert(await sharedFeelRow.locator('.step-btn.active').count() === 0 &&
+            await sharedFeelRow.locator('.step-btn.has-feel-offset').count() === 0,
+            'Clear voice should remove all hits and feel offsets.');
+        await sharedFeelRow.locator('.step-btn').first().click();
+        assert(await sharedFeelRow.locator('.step-btn.active').count() === 1 &&
+            await sharedFeelRow.locator('.step-btn.has-feel-offset').count() === 0 &&
+            !((await sharedFeelRow.locator('.step-btn').first().getAttribute('title')) || '').startsWith('Human feel:'),
+            'A beat re-enabled after Clear voice should play on the plain grid without old feel.');
+
         await page.goto(`${BASE_URL}/?cache-bust=regression-after-feel-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
