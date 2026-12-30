@@ -1,4 +1,14 @@
 # Changelog
+## v1.47.0 — 2026-12-29
+
+### Added
+- **Nudge cell hits.** The Divide editor now has **Nudge cell hits ← / →** controls that rotate a cell's full ÷N hit ring (cell onset plus sub-hits) one subdivision slot earlier or later, wrapping across all slots. Feel offsets move with their hits, and even a ÷2 cell with only its first subdivision can be nudged.
+- **Nudge all subdivisions.** **All ← / All →** rotate every divided cell across all phrase cycles, skipping undivided or empty cells. This makes it possible to rotate rhythms built from subdivision onsets across the whole phrase.
+
+### Fixed
+- **Clearing removes human-feel timing.** **Clear cell** and **Clear all cells** now remove feel offsets as well as subdivision/sub-hit detail while keeping onsets on the plain grid; those controls are also enabled for feel-only cells. **Clear voice** continues to clear all hits and offsets, so re-enabling a beat starts clean.
+- Help, README, unit tests, and browser regression coverage updated for the nudge and clear behavior.
+
 ## v1.46.1 — 2026-12-29
 
 ### Changed
