@@ -1,4 +1,17 @@
 # Changelog
+## v1.48.0 — 2026-12-30
+
+### Added
+- **Undo for pattern and voice changes.** Reverse recent pattern edits, recorded takes, and voice additions, removals, or reordering. History is session-only and clears when the meter changes, a rhythm is loaded, or the mixer is reset.
+- **Paged dense patterns.** Large voice grids use numbered step ranges, with playhead following and manual navigation.
+
+### Changed
+- **Organized controls.** Voice editors group Sound, Pattern, and Track timing controls. Global Controls and Rec options use dismissible popovers, with recording settings beside Rec.
+- **Responsive layout.** Improved toolbar, voice editor, and dense-grid behavior on desktop, tablet, phone, and short landscape screens. Reset now asks for confirmation.
+
+### Fixed
+- **Accessible voice and step controls.** Positional voice names and control labels stay current after edits and reordering; steps support keyboard activation, and Divide restores focus when closed.
+
 ## v1.47.0 — 2026-12-29
 
 ### Added
