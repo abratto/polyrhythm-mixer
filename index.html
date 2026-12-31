@@ -17,7 +17,7 @@
                 <li>Choose <strong>Meter A</strong> and <strong>Meter B</strong> — try <strong>3 against 4</strong>. These set the polyrhythmic framework in the <strong>Polyrhythm</strong> section.</li>
                 <li>Press <strong>Enable Audio</strong> to hear the groove, then use <strong>Pause</strong> / <strong>Play</strong> to control it. Open <strong>Controls</strong> for tempo, master volume, and themes.</li>
                 <li>Click steps to turn hits on or off, and click <strong>+ Voice</strong> to add voices. Expand a voice's <strong>▸</strong> rail to change its Grouping, Phrase Length, Offset, or to <strong>Divide</strong> cells into sub-hits.</li>
-                <li>Turn on <strong>Live Keys</strong> to play Voices 1–10 with keys <strong>1</strong>–<strong>9</strong> and <strong>0</strong> (or tap the voice pads on touch layouts). Press <strong>Rec</strong> to capture a performance — choose <strong>Record Snap</strong>, <strong>Record Timing</strong>, and <strong>Record Mode</strong> in Controls.</li>
+                <li>Turn on <strong>Live Keys</strong> to play Voices 1–10 with keys <strong>1</strong>–<strong>9</strong> and <strong>0</strong> (or tap the voice pads on touch layouts). Press <strong>Rec</strong> to capture a performance — choose <strong>Record Snap</strong>, <strong>Record Timing</strong>, and <strong>Record Mode</strong> in Rec options.</li>
                 <li>Open <strong>Polyrhythm Visualizations</strong> to watch the rhythms move through gears, rings, orbit, clocks, and more. Click a voice label such as <strong>V1</strong> to project that voice.</li>
                 <li>Use <strong>Save</strong> to keep a rhythm in this browser, <strong>Share</strong> to copy a link, or <strong>Reset Mixer</strong> to start over.</li>
             </ol>
@@ -39,7 +39,7 @@
                     </section>
                     <section class="help-topic">
                         <h3>Record a live performance</h3>
-                        <p>Press <strong>Rec</strong> beside Live Keys to start playback and capture what you play with keys or touch pads into each voice's pattern. Multi-cycle voices record across their phrase cycles in timeline order (any pinned cycle view returns to AUTO when recording starts). In Controls, <strong>Record Snap</strong> sets the nominal grid — voice cells, cell halves (÷2), triplets (÷3), or quarters (÷4) — while <strong>Record Timing</strong> keeps hits exactly on that grid (<strong>Quantize</strong>) or stores each hit's early/late micro-timing offset as a fraction of its cell (<strong>Preserve feel</strong>). Feel offsets scale with tempo and play back with the pattern; dotted steps mark them, and hovering shows how early or late the hit is. <strong>Record Mode</strong> chooses <strong>Overdub</strong> (keep existing hits) or <strong>Replace touched voices</strong> (clear those voices' target cycle first). Press <strong>Rec</strong> again to apply the take and keep playing, or transport Stop/Pause to apply and stop.</p>
+                        <p>Press <strong>Rec</strong> beside Live Keys to start playback and capture what you play with keys or touch pads into each voice's pattern. Multi-cycle voices record across their phrase cycles in timeline order (any pinned cycle view returns to AUTO when recording starts). In Rec options, <strong>Record Snap</strong> sets the nominal grid — voice cells, cell halves (÷2), triplets (÷3), or quarters (÷4) — while <strong>Record Timing</strong> keeps hits exactly on that grid (<strong>Quantize</strong>) or stores each hit's early/late micro-timing offset as a fraction of its cell (<strong>Preserve feel</strong>). Feel offsets scale with tempo and play back with the pattern; dotted steps mark them, and hovering shows how early or late the hit is. <strong>Record Mode</strong> chooses <strong>Overdub</strong> (keep existing hits) or <strong>Replace touched voices</strong> (clear those voices' target cycle first). Press <strong>Rec</strong> again to apply the take and keep playing, or transport Stop/Pause to apply and stop.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Add another voice</h3>
@@ -118,14 +118,46 @@
                         <div id="miniPlayhead" class="mini-playhead-dot"></div>
                     </div>
                 </div>
+                <button id="undoBtn" class="transport-btn" type="button" disabled title="Undo the last pattern edit or voice change">Undo</button>
                 <button id="recordBtn" type="button" class="transport-btn record-btn" aria-pressed="false" title="Record live keys and pads into the visible voice cycle"><span class="record-dot" aria-hidden="true"></span><span class="record-label">Rec</span></button>
-                <button id="liveKeysBtn" type="button" class="transport-btn live-keys-btn" aria-pressed="false" title="Live Keys off — click to play Voices 1–10 with keys 1–9 and 0"><span class="live-keys-label">Live Keys</span><span class="live-keys-state" aria-hidden="true">Off</span></button>
+                <details class="record-options">
+                    <summary aria-label="Recording options" title="Recording options"><span>Rec options</span><span id="recordSummaryInline" class="record-summary-inline" aria-hidden="true"></span></summary>
+                    <div class="record-options-panel">
+                        <strong>Recording settings</strong>
+                        <span id="recordSummary" class="record-summary" aria-live="polite"></span>
+                        <label class="theme-picker record-option-picker">
+                            <span class="theme-select-label">Record Snap</span>
+                            <select id="recordQuantize" class="theme-select" aria-label="Recording snap grid">
+                                <option value="1" selected>Voice cells</option>
+                                <option value="2">Halves (÷2)</option>
+                                <option value="3">Triplets (÷3)</option>
+                                <option value="4">Quarters (÷4)</option>
+                            </select>
+                        </label>
+                        <label class="theme-picker record-option-picker">
+                            <span class="theme-select-label">Record Mode</span>
+                            <select id="recordMode" class="theme-select" aria-label="Recording mode">
+                                <option value="overdub" selected>Overdub</option>
+                                <option value="replace">Replace touched voices</option>
+                            </select>
+                        </label>
+                        <label class="theme-picker record-option-picker">
+                            <span class="theme-select-label">Record Timing</span>
+                            <select id="recordTiming" class="theme-select" aria-label="Recording timing resolution">
+                                <option value="quantize" selected>Quantize</option>
+                                <option value="feel">Preserve feel</option>
+                            </select>
+                        </label>
+                    </div>
+                </details>
+                <button id="liveKeysBtn" type="button" class="transport-btn live-keys-btn" aria-label="Live Keys" aria-pressed="false" title="Live Keys off — click to play Voices 1–10 with keys 1–9 and 0"><span class="live-keys-label">Live Keys</span><span class="live-keys-state" aria-hidden="true">Off</span></button>
             </div>
         </div>
-        <div id="toolbarControls" class="toolbar-controls">
+        <div id="toolbarControls" class="toolbar-controls" role="region" aria-label="Mixer controls">
         <div class="toolbar-group bar-settings toolbar-settings">
+            <strong class="controls-section-heading">Mix</strong>
             <div class="control-group tempo-control-group">
-                <label>Tempo</label>
+                <label for="tempoSlider">Tempo</label>
                 <div class="tempo-display">
                     <input type="range" id="tempoSlider" min="5" max="180" value="90" />
                     <span class="tempo-value" id="tempoLabel">90</span>
@@ -133,51 +165,35 @@
                 </div>
             </div>
             <div class="control-group master-volume-group">
-                <label>Master</label>
+                <label for="masterVolumeSlider">Master</label>
                 <div class="volume-display">
                     <input type="range" id="masterVolumeSlider" min="0" max="100" value="80" />
                     <span class="volume-value" id="masterVolumeLabel">80</span>
                     <span class="volume-unit">%</span>
                 </div>
             </div>
+        </div>
+        <div class="controls-section">
+            <strong class="controls-section-heading">Appearance</strong>
             <label class="theme-picker">
                 <span class="theme-select-label">Theme</span>
                 <select id="themeSelect" class="theme-select" aria-label="Color theme"></select>
             </label>
-            <label class="theme-picker record-option-picker">
-                <span class="theme-select-label">Record Snap</span>
-                <select id="recordQuantize" class="theme-select" aria-label="Recording snap grid">
-                    <option value="1" selected>Voice cells</option>
-                    <option value="2">Halves (÷2)</option>
-                    <option value="3">Triplets (÷3)</option>
-                    <option value="4">Quarters (÷4)</option>
-                </select>
-            </label>
-            <label class="theme-picker record-option-picker">
-                <span class="theme-select-label">Record Mode</span>
-                <select id="recordMode" class="theme-select" aria-label="Recording mode">
-                    <option value="overdub" selected>Overdub</option>
-                    <option value="replace">Replace touched voices</option>
-                </select>
-            </label>
-            <label class="theme-picker record-option-picker">
-                <span class="theme-select-label">Record Timing</span>
-                <select id="recordTiming" class="theme-select" aria-label="Recording timing resolution">
-                    <option value="quantize" selected>Quantize</option>
-                    <option value="feel">Preserve feel</option>
-                </select>
-            </label>
         </div>
-        <div class="toolbar-group toolbar-brand-group">
+        <div class="controls-section">
+            <strong class="controls-section-heading">Rhythm</strong>
             <div class="secondary-actions toolbar-menus">
                 <button id="saveRhythmBtn">Save</button>
                 <button id="loadRhythmBtn">Load</button>
                 <button id="shareBtn">Share</button>
-                <button id="helpBtn">Help</button>
             </div>
         </div>
-        <div class="toolbar-group toolbar-utilities">
-            <button id="followScrollBtn" class="transport-btn follow-toggle" aria-pressed="true">Follow: On</button>
+        <div class="controls-section">
+            <strong class="controls-section-heading">Other</strong>
+            <div class="secondary-actions toolbar-menus">
+                <button id="followScrollBtn" class="transport-btn follow-toggle" aria-pressed="true">Follow: On</button>
+                <button id="helpBtn">Help</button>
+            </div>
         </div>
         </div>
     </div>

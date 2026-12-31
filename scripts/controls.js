@@ -88,6 +88,7 @@ export function wireControls({ ui, state, lanes, rebuildSystem, resetMixerToStar
 
     // Reset button — restores the mixer to the app's starting state
     ui.resetBtn.addEventListener('click', () => {
+        if (!window.confirm('Reset the mixer and discard the current rhythm?')) return;
         resetMixerToStartingState();
         if (polyrhythmView) polyrhythmView.open = false;
     });

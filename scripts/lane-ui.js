@@ -176,6 +176,20 @@ function attachStepHandlers(btn, lane, voice, index) {
         if (supportsCellDetail(lane) && _pulseDetailEditing) return;
         setStepValue(getArr(), index, false, btn, voice);
     };
+
+    btn.onkeydown = (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (supportsCellDetail(lane) && _pulseDetailEditing) {
+            const st = _pulseDetailState || lane._state;
+            if (st) {
+                activatePulseDetailCell(lane, st, voice, index % laneCellDetailSpec(lane, st).count);
+                lane.container.querySelector('.pulse-editor-done')?.focus({ preventScroll: true });
+            }
+            return;
+        }
+        setStepValue(getArr(), index, !getArr()[index], btn, voice);
+    };
 }
 
 /**
@@ -597,6 +611,10 @@ function createStepButton(lane, voice, i, actualIndex, state = null) {
     btn.className = `step-btn ${lane.className}${plainGroupingGrid ? ' grouping-plain-btn' : ''}`;
     btn.id = `${lane.stepId}-${i}`;
     btn.textContent = lane.textForStep(i);
+    const vi = lane.voices.indexOf(voice);
+    const voiceNumber = lane.displayVoiceNumber?.(vi) ?? vi + 1;
+    const cycle = Math.floor(actualIndex / (lane.stepsPerCycle?.() ?? lane.count())) + 1;
+    btn.setAttribute('aria-label', `Voice ${voiceNumber}, ${lane.groupingOverlay ? 'group' : 'step'} ${i + 1}, cycle ${cycle}`);
     if (!lane.groupingOverlay && typeof lane.stepSlices === 'function') {
         const span = lane.stepSlices();
         if (Number.isInteger(span) && span > 0) {
@@ -684,6 +702,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     instrumentSelect.title = `Voice ${voiceIndex + 1} instrument`;
     const updateInstrumentTitle = () => {
         labelArea.title = `${label.textContent}: ${instrumentSelect.selectedOptions[0]?.textContent || 'instrument'}`;
+        instrumentSelect.title = `${label.textContent} instrument: ${instrumentSelect.selectedOptions[0]?.textContent || 'instrument'}`;
     };
     updateInstrumentTitle();
     instrumentSelect.addEventListener('change', updateInstrumentTitle);
@@ -733,7 +752,8 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         if (openMobileEditor?.voice !== voice || !editorDone?.isConnected) return;
         const panel = editorDone.closest('.mobile-voice-editor').getBoundingClientRect();
         const steps = row.querySelector('.voice-steps-column').getBoundingClientRect();
-        const toolbarBottom = document.querySelector('#stickyBar')?.getBoundingClientRect().bottom || 0;
+        const toolbar = document.querySelector('#stickyBar');
+        const toolbarBottom = toolbar ? Math.min(toolbar.getBoundingClientRect().bottom, toolbar.offsetHeight) : 0;
         if (panel.width >= window.innerWidth - 1 &&
             (steps.top < toolbarBottom || steps.bottom > panel.top)) {
             window.scrollBy(0, steps.top - toolbarBottom - 8);
@@ -750,7 +770,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
             setRailCollapsed(false);
             openMobileEditor = { voice, close: closeMobileEditor, revealSteps };
             editorDone.focus({ preventScroll: true });
-            requestAnimationFrame(revealSteps);
+            requestAnimationFrame(() => requestAnimationFrame(revealSteps));
         } else {
             setRailCollapsed(!_railCollapsed);
         }
@@ -784,6 +804,10 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         removeBtn.setAttribute('aria-label', removeBtn.title);
         const deleteControls = document.createElement('div');
         deleteControls.className = 'head-mix-controls';
+        const mixState = document.createElement('span');
+        mixState.className = 'voice-mix-state';
+        mixState.hidden = true;
+        deleteControls.appendChild(mixState);
         if (lane._reorderControls) deleteControls.appendChild(lane._reorderControls);
         deleteControls.appendChild(removeBtn);
         identityGroup.appendChild(deleteControls);
@@ -825,7 +849,6 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         controls.classList.add('expanded-mix-actions');
         mixGroup.appendChild(controls);
         headSoloMuteControls = controls;
-        if (clrBtn) controls.appendChild(clrBtn);
         return controls;
     };
 
@@ -860,7 +883,6 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     clrBtn.title = `Clear voice ${voiceIndex + 1}`;
     clrBtn.setAttribute('aria-label', clrBtn.title);
     clrBtn.addEventListener('click', () => clearVoice(lane, lane.voices[voiceIndex], state));
-    mixGroup.appendChild(clrBtn);
     if (voice.channel) mountSoloMute(voice.channel);
 
     // Per-voice cell-detail entry: master voices get ÷ Pulse; grouping-lane
@@ -881,13 +903,14 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
             const sameVoice = _pulseDetailEditing && _pulseDetailLane === lane &&
                 normalizePulseDetailVoiceIndex(lane) === voiceIndex;
             if (sameVoice) {
-                closePulseDetailEditor();
+                closePulseDetailEditor(true);
             } else {
                 const currentCount = laneCellDetailSpec(lane, st).count;
                 const cell = _pulseDetailLane === lane && Number.isInteger(_pulseDetailPulse)
                     ? ((_pulseDetailPulse % currentCount) + currentCount) % currentCount
                     : 0;
                 activatePulseDetailCell(lane, st, voice, cell);
+                lane.container.querySelector('.pulse-editor-done')?.focus({ preventScroll: true });
             }
         });
     }
@@ -895,6 +918,7 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
     // Assemble pattern group (edit ops + nudge).
     if (editControls) {
         if (pulseDetailBtn) editControls.appendChild(pulseDetailBtn);
+        editControls.appendChild(clrBtn);
         patternGroup.appendChild(editControls);
     }
     if (nudgeControl) patternGroup.appendChild(nudgeControl);
@@ -1043,6 +1067,46 @@ function buildVoiceButtons(lane, voice, voiceIndex, state) {
         voice.buttons.push(btn);
     }
 
+    const groupSize = overlayGrid ? lane.stepSlices() : 1;
+    if (stepsPerCycle * groupSize > 64) {
+        const pageSize = Math.max(1, Math.floor(32 / groupSize));
+        const pageCount = Math.ceil(stepsPerCycle / pageSize);
+        const nav = document.createElement('div');
+        nav.className = 'step-page-nav';
+        nav.setAttribute('role', 'group');
+        nav.setAttribute('aria-label', 'Step range');
+        const previous = document.createElement('button');
+        previous.type = 'button';
+        previous.textContent = '‹';
+        previous.setAttribute('aria-label', 'Previous step range');
+        const readout = document.createElement('span');
+        readout.setAttribute('aria-live', 'polite');
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.textContent = '›';
+        next.setAttribute('aria-label', 'Next step range');
+        nav.append(previous, readout, next);
+        stepsColumn.appendChild(nav);
+        const underlayCells = stepsContainer.querySelectorAll('.grouping-underlay-cell');
+        const showPage = (page) => {
+            lane._stepPage = Math.max(0, Math.min(pageCount - 1, page));
+            const start = lane._stepPage * pageSize;
+            const end = Math.min(stepsPerCycle, start + pageSize);
+            voice.buttons.forEach((button, i) => { button.hidden = i < start || i >= end; });
+            underlayCells.forEach((cell, i) => { cell.hidden = i < start * groupSize || i >= end * groupSize; });
+            readout.textContent = `Steps ${start + 1}–${end} of ${stepsPerCycle}`;
+            previous.disabled = lane._stepPage === 0;
+            next.disabled = lane._stepPage === pageCount - 1;
+        };
+        lane._showStepPage = showPage;
+        lane._stepPageSize = pageSize;
+        previous.addEventListener('click', () => { setScrollFollow(false); showPage(lane._stepPage - 1); });
+        next.addEventListener('click', () => { setScrollFollow(false); showPage(lane._stepPage + 1); });
+        showPage(lane._stepPage || 0);
+    } else {
+        lane._showStepPage = null;
+    }
+
     // Single playhead column overlay for the lane. All voices in a lane share
     // the same step position, so only the first voice carries the playhead —
     // one bar for the lane instead of one per voice row.
@@ -1104,6 +1168,8 @@ export function updateVoiceStepsForCycle(lane, state) {
         const buttons = container.querySelectorAll('.step-btn');
         buttons.forEach((btn, i) => {
             const actualIndex = totalCycles > 1 ? cycleStart + i : i;
+            const voiceNumber = lane.displayVoiceNumber?.(idx) ?? idx + 1;
+            btn.setAttribute('aria-label', `Voice ${voiceNumber}, ${lane.groupingOverlay ? 'group' : 'step'} ${i + 1}, cycle ${lane._visibleCycle + 1}`);
             const active = !!voice.selected[actualIndex];
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', String(active));
@@ -1264,8 +1330,10 @@ function layoutGroupingWrap(wrap) {
     const width = wrap.clientWidth;
     if (!underlay || width <= 0) return;
     const cs = getComputedStyle(underlay);
-    const stepSize = parseFloat(cs.getPropertyValue('--step-size')) || 30;
-    const gap = parseFloat(cs.columnGap) || 4;
+    const preferredStepSize = parseFloat(cs.getPropertyValue('--step-size')) || 30;
+    const gap = Math.min(4, width / (2 * groupSize));
+    const stepSize = Math.min(preferredStepSize, (width - (groupSize - 1) * gap) / groupSize);
+    wrap.style.setProperty('--group-gap', `${gap}px`);
     // Width of one group (its pulses + internal gaps) plus the gap before the
     // next group; fit as many whole groups per row as the lane allows, but
     // never more than exist (so a sparse lane's cells still fill the width
@@ -1401,11 +1469,16 @@ function syncPulseDetailToggleForLane(lane) {
 }
 
 /** Closes cell-detail editing and returns the active lane to normal step editing. */
-function closePulseDetailEditor() {
+function closePulseDetailEditor(restoreFocus = false) {
     if (!_pulseDetailEditing) return;
+    const lane = _pulseDetailLane;
+    const voiceIndex = _pulseDetailVoiceIndex;
     _pulseDetailEditing = false;
-    if (_pulseDetailLane && _pulseDetailState) {
-        buildMultiVoiceLane(_pulseDetailLane, _pulseDetailState);
+    if (lane && _pulseDetailState) {
+        buildMultiVoiceLane(lane, _pulseDetailState);
+        if (restoreFocus) {
+            lane.container.querySelector(`.pulse-detail-toggle-btn[data-voice-index="${voiceIndex}"]`)?.focus({ preventScroll: true });
+        }
     }
 }
 
@@ -1446,13 +1519,14 @@ if (typeof document !== 'undefined') {
         if (target.closest('.pulse-editor-panel')) return;
         if (target.closest('.pulse-detail-toggle-btn')) return;
         if (target.closest('#masterGrid, .grouping-lane-row')) return;
-        closePulseDetailEditor();
+        closePulseDetailEditor(false);
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || !_pulseDetailEditing) return;
         if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
         event.preventDefault();
-        closePulseDetailEditor();
+        event.stopPropagation();
+        closePulseDetailEditor(true);
     });
 }
 
@@ -1552,7 +1626,7 @@ function buildPulseEditor(lane, state) {
     doneBtn.type = 'button';
     doneBtn.className = 'pulse-editor-done';
     doneBtn.textContent = 'Done';
-    doneBtn.addEventListener('click', closePulseDetailEditor);
+    doneBtn.addEventListener('click', () => closePulseDetailEditor(true));
     actions.append(prevBtn, nextBtn, doneBtn);
     header.append(titleWrap, actions);
 
@@ -2004,6 +2078,9 @@ function buildMultiVoiceLane(lane, state) {
         ? { x: window.scrollX, y: window.scrollY }
         : null;
     const activeSelect = document.activeElement;
+    const activeEditorButton = activeSelect?.closest?.('.pulse-editor-panel') && activeSelect.tagName === 'BUTTON'
+        ? { className: activeSelect.classList[0], text: activeSelect.textContent }
+        : null;
     const activeSelectId = (activeSelect && activeSelect.tagName === 'SELECT' && lane.container.contains(activeSelect)) ? activeSelect.id : null;
     unobserveGroupingWraps(lane.container);
     lane.container.innerHTML = '';
@@ -2088,6 +2165,12 @@ function buildMultiVoiceLane(lane, state) {
     lane._cue = cue;
 
     applyLaneMixState(lane);
+    if (typeof lane._afterBuild === 'function') lane._afterBuild();
+    if (activeEditorButton && _pulseDetailEditing && _pulseDetailLane === lane) {
+        const replacement = [...lane.container.querySelectorAll('.pulse-editor-panel button')]
+            .find(button => button.classList.contains(activeEditorButton.className) && button.textContent === activeEditorButton.text);
+        replacement?.focus({ preventScroll: true });
+    }
 
     // Rebuilding the lane clears its (absolutely positioned) cell editor,
     // which can shrink the document transiently and make the browser clamp
@@ -2149,6 +2232,7 @@ function buildMasterBeatReference(lane, state) {
     const totalCycles = 1;
     const total = stepsPerCycle;
     const mainTeeth = state.mainTeeth;
+    steps.classList.toggle('is-dense', mainTeeth > 64);
 
     const subtitle = document.querySelector('#masterBeatControls .master-beat-sub');
     if (subtitle) subtitle.textContent = formatMasterBeatSubtitle(mainTeeth);
@@ -2537,10 +2621,6 @@ export function buildLane(lane, state) {
         buildGroupingLane(lane, state);
     }
     applyLaneMixState(lane);
-    // Grouping lanes live in a flat list where "Voice N" is positional, not
-    // local to the lane. Let the owner refresh cross-lane labels after any
-    // targeted rebuild (clear, randomize, reverse, paste, nudge, etc.).
-    if (typeof lane._afterBuild === 'function') lane._afterBuild();
 }
 
 /**
@@ -2557,6 +2637,14 @@ function reflectLaneMix(lane) {
     if (!lane.isMultiVoice) return;
     lane.voices.forEach((voice, i) => {
         setVoiceRowDim(lane, i, !!voice.channel?.silenced);
+        const status = lane.container?.querySelector(`.voice-row[data-voice-index="${i}"] .voice-mix-state`);
+        if (status) {
+            const labels = [];
+            if (voice.channel?.muted) labels.push('Muted');
+            if (voice.channel?.soloed) labels.push('Solo');
+            status.textContent = labels.join(' · ');
+            status.hidden = labels.length === 0;
+        }
     });
 }
 
@@ -2890,7 +2978,7 @@ function positionPlayhead(overlay, displayedIndex, stepsPerCycle) {
     const host = overlay.parentElement;
     const cells = playheadCells(overlay);
     const cell = cells ? cells[displayedIndex] : null;
-    if (displayedIndex < 0 || displayedIndex >= stepsPerCycle || !host || !cell || cell === overlay) {
+    if (displayedIndex < 0 || displayedIndex >= stepsPerCycle || !host || !cell || cell === overlay || cell.hidden) {
         if (overlay.style.opacity !== '0') overlay.style.opacity = '0';
         return;
     }
@@ -3039,6 +3127,12 @@ function markMultiVoiceCurrentButtons(lane, state, previous, next, ops = null) {
     const pulseIndex = overlayPulses > 0 && Number.isFinite(masterStep)
         ? ((masterStep % overlayPulses) + overlayPulses) % overlayPulses
         : null;
+
+    if (lane._showStepPage && _followScroll && Number.isFinite(currentIndexes[0])) {
+        const local = ((currentIndexes[0] % stepsPerCycle) + stepsPerCycle) % stepsPerCycle;
+        const page = Math.floor(local / lane._stepPageSize);
+        if (page !== lane._stepPage) lane._showStepPage(page);
+    }
 
     if (lane._playheads) lane._playheads.forEach(p => { if (p) p.style.opacity = '0'; });
 

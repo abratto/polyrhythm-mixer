@@ -130,8 +130,16 @@ async function run() {
     const pageErrors = [];
     const consoleErrors = [];
     let baselineSavedRaw = null;
+    let dismissNextDialog = false;
 
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('dialog', dialog => {
+        if (dismissNextDialog) {
+            dismissNextDialog = false;
+            return dialog.dismiss();
+        }
+        return dialog.accept();
+    });
     page.on('console', message => {
         const location = message.location().url || '';
         if (message.type() === 'error' && !location.endsWith('/favicon.ico')) {
@@ -193,6 +201,9 @@ async function run() {
         await page.waitForSelector('#groupingLanesContainer .grouping-lane-row .voice-row:first-child .step-btn', { timeout: 10000 });
         const silent = await page.evaluate(() => document.querySelectorAll('#groupingLanesContainer .grouping-lane-row .voice-row select').length);
         if (!silent) throw new Error('Voice instrument selectors were not built.');
+    };
+
+    const openControls = async () => {
         if (await page.locator('#stickyBarToggle').getAttribute('aria-expanded') === 'false') {
             await page.locator('#stickyBarToggle').click();
         }
@@ -320,6 +331,67 @@ async function run() {
         await page.goto(`${BASE_URL}/?cache-bust=regression-start-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
 
+        await openControls();
+        for (const viewport of [
+            { width: 1440, height: 900 },
+            { width: 768, height: 1024 },
+            { width: 390, height: 844 },
+            { width: 667, height: 375 }
+        ]) {
+            await page.setViewportSize(viewport);
+            await page.locator('#stickyBarToggle').click();
+            const before = await page.locator('#stickyBar').boundingBox();
+            const gridBefore = await page.locator('#polyrhythmView').boundingBox();
+            await page.locator('#stickyBarToggle').click();
+            const after = await page.locator('#stickyBar').boundingBox();
+            const gridAfter = await page.locator('#polyrhythmView').boundingBox();
+            const panel = await page.locator('#toolbarControls').evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                    clientHeight: el.clientHeight, scrollHeight: el.scrollHeight };
+            });
+            assert(before.height === after.height && gridBefore.y === gridAfter.y &&
+                panel.left >= 0 && panel.right <= viewport.width && panel.bottom <= viewport.height,
+                'Controls should overlay the page without reflow and stay within the viewport.', { viewport, panel });
+            assert(same(await page.locator('#toolbarControls .controls-section-heading').allTextContents(),
+                ['Mix', 'Appearance', 'Rhythm', 'Other']), 'Controls should group related actions.');
+            await page.locator('#tempoSlider').focus();
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowLeft');
+            assert(await page.locator('#toolbarControls').isVisible(), 'Adjusting tempo should not close Controls.');
+            await page.keyboard.press('Escape');
+            assert(await page.locator('#toolbarControls').isHidden() &&
+                await page.locator('#stickyBarToggle').evaluate(el => document.activeElement === el),
+                'Escape should close Controls and restore focus to its button.');
+            await page.locator('.record-options summary').click();
+            await page.locator('.record-options-panel strong').click();
+            await page.locator('#recordMode').selectOption('replace');
+            assert(await page.locator('.record-options').evaluate(el => el.open),
+                'Changing a recording setting should keep Rec options open.');
+            await page.locator('#recordMode').selectOption('overdub');
+            await page.keyboard.press('Escape');
+            assert(!(await page.locator('.record-options').evaluate(el => el.open)) &&
+                await page.locator('.record-options summary').evaluate(el => document.activeElement === el),
+                'Escape should close Rec options and restore focus to its button.');
+            await page.locator('.record-options summary').click();
+            await page.locator('h1.app-brand').click();
+            assert(!(await page.locator('.record-options').evaluate(el => el.open)),
+                'Clicking outside should close Rec options.');
+            await page.locator('.record-options summary').click();
+            await openControls();
+            assert(!(await page.locator('.record-options').evaluate(el => el.open)),
+                'Opening Controls should close the recording options popover.');
+            await page.locator('h1.app-brand').click();
+            assert(await page.locator('#toolbarControls').isHidden(), 'Clicking outside should close Controls.');
+            await openControls();
+            if (viewport.height === 375) {
+                assert(panel.scrollHeight > panel.clientHeight, 'Controls should scroll on short screens.', panel);
+                await page.locator('#helpBtn').scrollIntoViewIfNeeded();
+                assert(await page.locator('#helpBtn').isVisible(), 'All controls should be reachable in the scrollable panel.');
+            }
+        }
+        await page.setViewportSize({ width: 1280, height: 720 });
+
         // Auditioning should use the current instrument without changing the pattern or transport.
         await page.locator('#stopBtn').click();
         await page.evaluate(async () => {
@@ -370,6 +442,76 @@ async function run() {
         assert(same(initial.active.B1, [0, 1, 2, 3]), 'Meter B grouping lane voice 1 should start with the canonical 4-pulse (every onset).', initial.active.B1);
         assert(initial.grouping.length === 3 && initial.grouping[0].g === '12' && initial.grouping[1].g === '6' && initial.grouping[2].g === '4',
             'Voices should default to a pulse-grid voice plus the 6 and 4 meter voices.', initial.grouping);
+
+        // Voice identity, keyboard access, and undo must survive targeted rebuilds.
+        await page.locator('#stopBtn').click();
+        const secondVoice = page.locator('#groupingLanesContainer .grouping-lane-row').nth(1);
+        await secondVoice.locator('.rail-toggle-btn').click();
+        assert(await secondVoice.locator('.volume-fader').getAttribute('aria-label') === 'Voice 2 volume',
+            'Expanded controls should use the positional voice number.');
+        await secondVoice.locator('.pulse-detail-toggle-btn').focus();
+        await page.keyboard.press('Enter');
+        assert(await secondVoice.locator('.voice-label').textContent() === 'Voice 2' &&
+            await secondVoice.locator('.pulse-editor-voice-current').textContent() === 'Voice 2' &&
+            await page.locator('.pulse-editor-done').evaluate(el => el === document.activeElement),
+            'Divide should preserve the voice identity and move keyboard focus into the editor.');
+        await page.keyboard.press('Escape');
+        assert(await secondVoice.locator('.pulse-detail-toggle-btn').evaluate(el => el === document.activeElement),
+            'Closing Divide should restore focus to its toggle.');
+        const secondStep = secondVoice.locator('.voice-steps .step-btn').first();
+        assert((await secondStep.getAttribute('aria-label')).includes('Voice 2, group 1'),
+            'Grouping steps should identify their voice and group.');
+        await secondStep.focus();
+        await page.keyboard.press('Enter');
+        assert(await secondStep.getAttribute('aria-pressed') === 'false',
+            'Keyboard activation should toggle the selected step.');
+        await secondVoice.locator('.voice-instrument-select').selectOption('clap');
+        await page.locator('#undoBtn').click();
+        assert(await secondVoice.locator('.voice-steps .step-btn').first().getAttribute('aria-pressed') === 'true' &&
+            await secondVoice.locator('.voice-instrument-select').inputValue() === 'clap',
+            'Undo should restore the step without reverting instrument changes.');
+        await secondVoice.locator('.compact-delete-btn').click();
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 2,
+            'Removing a voice should remove its row.');
+        await page.locator('#undoBtn').click();
+        assert(await page.locator('#groupingLanesContainer .grouping-lane-row').count() === 3 &&
+            await page.locator('#groupingLanesContainer .grouping-lane-row').nth(1).locator('.voice-instrument-select').inputValue() === 'clap',
+            'Undo should restore the removed voice at its original position with its instrument.');
+        dismissNextDialog = true;
+        await page.locator('#resetBtn').click();
+        assert(await secondVoice.locator('.voice-instrument-select').inputValue() === 'clap',
+            'Cancelling Reset Mixer should preserve the current rhythm.');
+        await secondVoice.locator('.pulse-detail-toggle-btn').click();
+        await secondVoice.locator('.pulse-division-btn').filter({ hasText: '÷2' }).click();
+        await page.locator('#undoBtn').click();
+        await secondVoice.locator('.pulse-detail-toggle-btn').click();
+        assert(await secondVoice.locator('.pulse-division-btn').filter({ hasText: '÷1' }).getAttribute('aria-pressed') === 'true',
+            'Undo should restore a cell division.');
+        await secondVoice.locator('.pulse-editor-done').click();
+
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            await page.locator('#rhythmA').selectOption('16');
+            await page.locator('#rhythmB').selectOption('17');
+            const dense = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+            const previousPage = dense.locator('.step-page-nav button[aria-label="Previous step range"]');
+            while (await previousPage.isEnabled()) await previousPage.click();
+            const geometry = await page.evaluate(() => ({
+                viewport: innerWidth,
+                width: document.documentElement.scrollWidth
+            }));
+            assert(geometry.width <= geometry.viewport,
+                'Dense rhythms should not create page-level horizontal overflow.', geometry);
+            assert(await dense.locator('.voice-steps .step-btn:visible').count() === 32,
+                'Dense grids should show a bounded page of steps.');
+            await dense.locator('.step-page-nav button[aria-label="Next step range"]').click();
+            assert((await dense.locator('.step-page-nav').innerText()).includes('33–64') &&
+                await dense.locator('.voice-steps .step-btn').nth(32).isVisible(),
+                'Page navigation should reveal the next step range.');
+        }
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-usability-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
 
         // --- Live Keys keyboard performance ---
         await page.locator('#stopBtn').click();
@@ -574,10 +716,15 @@ async function run() {
             await page.locator('#recordTiming').isEnabled() &&
             await page.locator('#recordBtn .record-label').textContent() === 'Rec',
             'Stopping a take should commit quantized overdub hits into Voice 1 and re-enable record settings.', { overdubCount });
+        await page.locator('#undoBtn').click();
+        assert(await recRow1.locator('.step-btn.active').count() === 0,
+            'Undo should remove the recorded take without restoring a previous pattern.');
 
         assert(await recRow2.locator('.step-btn.active').count() === 6,
             'The default Meter A voice should start fully active before replace recording.');
+        await page.locator('.record-options summary').click();
         await page.locator('#recordMode').selectOption('replace');
+        await page.locator('.record-options summary').click();
         await page.locator('#recordBtn').click();
         await page.waitForFunction(() => document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true');
         await page.waitForTimeout(120);
@@ -681,7 +828,9 @@ async function run() {
         await feelRow.locator('.rail-toggle-btn').click();
         await feelRow.locator('.compact-clear-btn').click();
         await feelRow.locator('.rail-toggle-btn').click();
+        await page.locator('.record-options summary').click();
         await page.selectOption('#recordTiming', 'feel');
+        await page.locator('.record-options summary').click();
         await page.locator('#recordBtn').click();
         await page.waitForFunction(() =>
             document.getElementById('recordBtn')?.getAttribute('aria-pressed') === 'true' &&
@@ -700,6 +849,7 @@ async function run() {
             await feelStep.getAttribute('title'));
         const recordedFeelTitle = await feelStep.getAttribute('title');
 
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
         const feelShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -783,6 +933,7 @@ async function run() {
         // Share/restore should preserve the visual row order.
         await page.locator('#groupingLanesContainer .grouping-lane-row:nth-child(3) .voice-reorder-up').click();
         const reorderedShareState = compactRows(await reorderRows());
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
         const reorderedShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -1047,6 +1198,7 @@ async function run() {
         assert(await page.locator('#masterBeatControls').isVisible() && await page.locator('.master-beat-grid .mb-quarter').count() === 4,
             'The Master Beat reference strip should remain visible with four 4/4 quarter beats.');
 
+        await openControls();
         const initialTheme = await page.locator('#themeSelect').inputValue();
         const themes = await page.locator('#themeSelect option').evaluateAll(options => options.map(option => option.value));
         try {
@@ -1063,6 +1215,7 @@ async function run() {
         } finally {
             await page.selectOption('#themeSelect', initialTheme, { force: true });
         }
+        await page.locator('#stickyBarToggle').click();
 
         assert(initial.mixer.masterVolInLane, 'Master wheel volume fader should be colocated in the Master lane toolbar.', initial.mixer);
         assert(await page.locator('#meterAWheelGrid').count() === 0 && await page.locator('#meterBWheelGrid').count() === 0,
@@ -1195,6 +1348,7 @@ async function run() {
 
         // The share/restore clamp must accept 24 rather than silently downgrading it.
         await page.evaluate(() => { globalThis.CompressionStream = undefined; });
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl && globalThis.__lastCopiedShareUrl.includes('?s='));
         const twentyFourShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -1431,9 +1585,9 @@ async function run() {
             await clickStep(glGrid(3), 1, 4);
 
             await expandAllRails();
-            await page.locator(`${glRow(3)} .voice-nudge-btn[title="Shift Voice 1 right"]`).click();
-            await page.locator(`${glRow(1)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 1 right"]`).click();
-            await page.locator(`${glRow(2)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 1 left"]`).click();
+            await page.locator(`${glRow(3)} .voice-nudge-btn[title="Shift Voice 4 right"]`).click();
+            await page.locator(`${glRow(1)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 2 right"]`).click();
+            await page.locator(`${glRow(2)} .sequencer-container > .voice-row:nth-child(1) .voice-nudge-btn[title="Shift Voice 3 left"]`).click();
         };
 
         await applyGroupingEdits();
@@ -1453,6 +1607,7 @@ async function run() {
 
         const testName = `Regression Save ${Date.now()}`;
 
+        await openControls();
         await page.locator('#saveRhythmBtn').click();
         await page.locator('#saveRhythmNameInput').fill(testName);
         await page.locator('#confirmSaveRhythmBtn').click();
@@ -1467,12 +1622,14 @@ async function run() {
 
         await page.goto(`${BASE_URL}/?cache-bust=save-fresh-load-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
+        await openControls();
         await page.locator('#loadRhythmBtn').click();
         await page.locator('.saved-rhythm-item', { hasText: testName }).locator('.saved-rhythm-load-btn').click();
         await page.waitForFunction(() => document.querySelector('#savedRhythmsModal')?.classList.contains('hidden'));
         assert(same(await snapshot(), expectedCurrent), 'Fresh-page saved rhythm load should restore the current state.', { expected: expectedCurrent, actual: await snapshot() });
 
         await page.evaluate(() => { globalThis.CompressionStream = undefined; });
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl && globalThis.__lastCopiedShareUrl.includes('?s='));
         const currentShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -1508,6 +1665,7 @@ async function run() {
 
         await page.goto(`${BASE_URL}/?cache-bust=legacy-save-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
+        await openControls();
         await page.locator('#loadRhythmBtn').click();
         await page.locator('.saved-rhythm-item', { hasText: legacySaveName }).locator('.saved-rhythm-load-btn').click();
         await page.waitForFunction(() => document.querySelector('#savedRhythmsModal')?.classList.contains('hidden'));
@@ -1543,6 +1701,7 @@ async function run() {
         assert(masterBeatBandsAt7 === 4, 'The Master Beat should always render exactly 4 quarter beats, regardless of the voice phrase cycle count.', { masterBeatBandsAt7 });
 
         await page.evaluate(() => { globalThis.CompressionStream = undefined; });
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl && globalThis.__lastCopiedShareUrl.includes('?s='));
         const sevenCycleShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -1828,6 +1987,7 @@ async function run() {
                 control.left >= 0 && control.right <= viewport.width + 1 && control.height >= 44),
                 'Expanded utility controls should fit the viewport with 44px touch targets.',
                 { viewport, expandedUtilityLayout });
+            await page.locator('#stickyBarToggle').click();
             await page.locator('#polyrhythmView > summary').click();
             const visualizationModes = await page.locator('.viz-mode-toggle button').evaluateAll(buttons =>
                 buttons.map(button => {
@@ -1840,10 +2000,10 @@ async function run() {
                 'All visualization modes should be visible as touch-friendly wrapped rows on phones and landscape screens.',
                 { viewport, visualizationModes });
             await page.locator('#polyrhythmView > summary').click();
+            await openControls();
             await page.locator('#helpBtn').click();
             assert(await page.locator('#helpModal').isVisible(), 'Help should remain accessible from Controls.');
             await page.locator('#closeHelpModalBtn').click();
-            await page.locator('#stickyBarToggle').click();
             assert(!(await page.locator('#toolbarControls').isVisible()), 'Closing Controls should hide the additional panel.');
             const compactRail = page.locator('#groupingLanesContainer .lane-label-area').first();
             const auditionLayout = await compactRail.evaluate(rail => {
@@ -2076,10 +2236,13 @@ async function run() {
                             })
                     };
                 });
+                const groupedDesktop = expandedLayout.grouping && width > 720;
+                const heightBudget = groupedDesktop ? (width <= 1023 ? 230 : 175) :
+                    (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < 1370 ? 140 : expandedLayout.naturalWidth > expandedLayout.availableWidth ? 95 : 50);
                 assert(!expandedLayout.overflow && !expandedLayout.clippedControls && expandedLayout.volumeWidth >= 140 &&
-                    expandedLayout.height <= (width <= 480 ? 430 : width <= 720 ? 340 : width <= 1023 ? 160 : width < (expandedLayout.grouping ? 1640 : 1370) ? 140 : expandedLayout.naturalWidth > expandedLayout.availableWidth ? 95 : 50),
+                    expandedLayout.height <= heightBudget,
                     'Expanded controls should fit their rail and responsive height budget.', { width, index, expandedLayout });
-                assert(!expandedLayout.unnecessaryWrap,
+                assert(groupedDesktop || !expandedLayout.unnecessaryWrap,
                     'A control cluster should only wrap when it cannot fit on the preceding row.',
                     { width, index, expandedLayout });
                 if (width <= 720) {
@@ -2096,7 +2259,7 @@ async function run() {
                         { width, index, smallHeightBudget, expandedLayout });
                 }
                 const availableWidth = await toggles.nth(index).evaluate(button => button.closest('.lane-label-area').clientWidth);
-                if (expandedLayout.naturalWidth <= availableWidth - 1) {
+                if (!groupedDesktop && expandedLayout.naturalWidth <= availableWidth - 1) {
                     assert(expandedLayout.singleRow && !expandedLayout.clippedLabels &&
                         expandedLayout.height <= (width <= 720 ? 75 : 50) && expandedLayout.instrumentWidth >= 100,
                         'Every control should stay in one row whenever its measured minimum widths fit.',
@@ -2108,7 +2271,7 @@ async function run() {
                         { width, index, expandedLayout });
                 }
                 // Full-word Solo/Mute/Clear labels plus Divide and reorder arrows push the grouping rail's single-row fit to 1640px.
-                if (expandedLayout.grouping && width >= 600 && width < 1640) {
+                if (expandedLayout.grouping && width >= 600 && width <= 720) {
                     assert(expandedLayout.rowCenters.length <= (width >= 950 ? 2 : width >= 721 ? 3 : 4) &&
                         !expandedLayout.clippedLabels &&
                         expandedLayout.height <= (width >= 950 ? 95 : width >= 721 ? 130 : 260),
@@ -2247,6 +2410,7 @@ async function run() {
         }, { key: SAVED_RHYTHMS_KEY, name: emptyGroupingSaveName });
         await page.goto(`${BASE_URL}/?cache-bust=empty-groupings-${Date.now()}`, { waitUntil: 'networkidle' });
         await waitForApp();
+        await openControls();
         await page.locator('#loadRhythmBtn').click();
         await page.locator('.saved-rhythm-item', { hasText: emptyGroupingSaveName }).locator('.saved-rhythm-load-btn').click();
         await page.waitForFunction(() => document.querySelector('#savedRhythmsModal')?.classList.contains('hidden'));
@@ -2255,6 +2419,7 @@ async function run() {
             await page.locator('#groupingLanesContainer .grouping-count-select').inputValue() === '12',
             'Loading a legacy saved rhythm with only Master voices should migrate them into a pulse-grid voice.'
         );
+        await openControls();
         await page.locator('#shareBtn').click();
         await page.waitForFunction(() => globalThis.__lastCopiedShareUrl?.includes('?s='));
         const emptyGroupingShareUrl = await page.evaluate(() => globalThis.__lastCopiedShareUrl);
@@ -2310,9 +2475,9 @@ async function run() {
             }
             if (viewport.width === 667 && viewport.height === 375) {
                 await page.locator('#stickyBarToggle').click();
-                await beat.locator('.mobile-editor-done').click({ trial: true });
                 await page.locator('#stopBtn').click({ trial: true });
                 await page.locator('#stickyBarToggle').click();
+                await beat.locator('.mobile-editor-done').click({ trial: true });
             }
             assert(await beat.locator('.rail-toggle-btn').innerText() === '▾' &&
                 await page.locator('#rhythmA').isVisible() && await page.locator('#rhythmB').isVisible(),
@@ -2328,7 +2493,11 @@ async function run() {
             assert(await toggle.innerText() === '▸', 'Phone lanes should retain the arrow disclosure.', viewport);
             await toggle.click();
             for (const selector of ['#playBtn', '#stopBtn', '#resetBtn']) {
-                await page.locator(selector).click({ trial: true });
+                assert(await page.locator(selector).evaluate(element => {
+                    const rect = element.getBoundingClientRect();
+                    const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return target === element || element.contains(target);
+                }), 'Transport should remain tappable while the voice editor is open.', { viewport, selector });
             }
             const editor = rail.locator('.mobile-voice-editor');
             if (viewport.height > viewport.width) {

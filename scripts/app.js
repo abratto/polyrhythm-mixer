@@ -28,6 +28,7 @@ import { initGroupingLanes, syncGroupingLanesToFrame, resetGroupingLanes, buildG
 import { wireGridScrollSync } from './scroll-sync.js';
 import { initLiveKeyboard } from './live-play.js';
 import { createLiveRecorder } from './live-record.js';
+import { createPatternHistory } from './pattern-history.js';
 
 const STARTING_MIXER_STATE = {
     A: 6,
@@ -105,6 +106,7 @@ setMixChannels(channels);
 let liveKeyboard = null;
 let liveRecorder = null;
 let recordingStartPromise = null;
+let patternHistory = null;
 
 // Keep lane visuals in sync with mixer mute/solo state. Each lane voice holds
 // a reference to its audio channel; refreshSilenced() computes the effective
@@ -229,6 +231,7 @@ function _syncAudioAndVisualState() {
  * rebuilds lane buttons, and resets the animation angle to zero.
  */
 function rebuildSystem(resetWheels = false) {
+    patternHistory?.clear();
     if (liveRecorder?.recording) {
         liveRecorder.cancel();
         syncRecordUi();
@@ -299,6 +302,7 @@ function resetLaneVoicesToSingle(lane) {
 }
 
 function resetMixerToStartingState() {
+    patternHistory?.clear();
     if (liveRecorder?.recording) {
         liveRecorder.cancel();
         syncRecordUi();
@@ -563,13 +567,24 @@ function syncRecordUi() {
         ui.recordBtn.setAttribute('aria-pressed', String(recording));
         const label = ui.recordBtn.querySelector('.record-label');
         if (label) label.textContent = recording ? 'Stop' : 'Rec';
+        ui.recordBtn.setAttribute('aria-label', recording ? 'Stop recording' : 'Start recording');
         ui.recordBtn.title = recording
-            ? 'Stop recording and apply the take to the visible voice cycle'
-            : 'Record live keys and pads into the visible voice cycle';
+            ? 'Stop recording and apply the take'
+            : 'Record live keys and pads into the voice cycles';
     }
     if (ui.recordQuantize) ui.recordQuantize.disabled = recording;
     if (ui.recordMode) ui.recordMode.disabled = recording;
     if (ui.recordTiming) ui.recordTiming.disabled = recording;
+    patternHistory?.setSuspended(recording);
+    const summary = document.getElementById('recordSummary');
+    if (summary) {
+        summary.textContent = [ui.recordMode, ui.recordTiming, ui.recordQuantize]
+            .map(select => select.selectedOptions[0].textContent).join(' · ');
+        document.getElementById('recordSummaryInline').textContent = `: ${summary.textContent}`;
+        const toggle = document.querySelector('.record-options summary');
+        toggle.setAttribute('aria-label', `Recording options: ${summary.textContent}`);
+        toggle.title = `Recording options: ${summary.textContent}`;
+    }
 }
 
 /** Ensures audio and playback are running before a live take begins. */
@@ -592,11 +607,16 @@ function finishRecording({ apply = true } = {}) {
     if (!apply) {
         liveRecorder.cancel();
         syncRecordUi();
+        [ui.recordMode, ui.recordTiming, ui.recordQuantize].forEach(select => {
+            select.addEventListener('change', syncRecordUi);
+        });
         return null;
     }
+    const before = patternHistory?.capture();
     const summary = liveRecorder.finish();
     syncRecordUi();
     if (summary && summary.hits > 0) buildGroupingLanes();
+    patternHistory?.commit(before);
     return summary;
 }
 
@@ -702,6 +722,7 @@ wireControls({
     onConfirmSaveRhythm: () => saveCurrentRhythm(shareDeps),
     onCloseSaveRhythm: () => closeSaveRhythmModal(ui),
     onOpenSavedRhythms: () => openSavedRhythmsModal(ui, shareDeps, () => {
+        patternHistory?.clear();
         if (liveRecorder?.recording) {
             liveRecorder.cancel();
             syncRecordUi();
@@ -717,6 +738,17 @@ wireControls({
         collapsePulseRails();
     }),
     onCloseSavedRhythms: () => closeSavedRhythmsModal(ui)
+});
+
+patternHistory = createPatternHistory({
+    lanes, state, channels,
+    container: ui.groupingLanesContainer,
+    button: document.getElementById('undoBtn'),
+    onRestore: () => {
+        buildGroupingLanes();
+        refreshSilenced(channels);
+        refreshProjectionUI();
+    }
 });
 
 // Phase 7: Build initial lane patterns and attempt to load shared state
@@ -759,7 +791,9 @@ document.addEventListener('wheel', (e) => {
 // Start with the pinned transport only; the user owns the disclosure state.
 const stickyBarToggle = document.getElementById('stickyBarToggle');
 const stickyBar = document.getElementById('stickyBar');
-if (stickyBarToggle && stickyBar) {
+const toolbarControls = document.getElementById('toolbarControls');
+const recordOptions = document.querySelector('.record-options');
+if (stickyBarToggle && stickyBar && toolbarControls) {
     const syncStickyToggle = (collapsed) => {
         stickyBar.classList.toggle('collapsed', collapsed);
         stickyBarToggle.setAttribute('aria-expanded', String(!collapsed));
@@ -768,8 +802,41 @@ if (stickyBarToggle && stickyBar) {
     };
     syncStickyToggle(true);
     stickyBarToggle.addEventListener('click', () => {
+        if (stickyBar.classList.contains('collapsed') && recordOptions) {
+            recordOptions.open = false;
+        }
         syncStickyToggle(!stickyBar.classList.contains('collapsed'));
     });
+    document.addEventListener('click', event => {
+        if (!stickyBar.classList.contains('collapsed') &&
+            !toolbarControls.contains(event.target) && !stickyBarToggle.contains(event.target)) {
+            syncStickyToggle(true);
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || stickyBar.classList.contains('collapsed') ||
+            document.querySelector('.modal-backdrop:not(.hidden)')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        syncStickyToggle(true);
+        stickyBarToggle.focus();
+    }, true);
+}
+if (recordOptions) {
+    const recordOptionsToggle = recordOptions.querySelector('summary');
+    document.addEventListener('click', event => {
+        if (recordOptions.open && !recordOptions.contains(event.target)) {
+            recordOptions.open = false;
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !recordOptions.open ||
+            document.querySelector('.modal-backdrop:not(.hidden)')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        recordOptions.open = false;
+        recordOptionsToggle.focus();
+    }, true);
 }
 
 // Visualization mode switcher: gears (mechanical), rings (clock face),

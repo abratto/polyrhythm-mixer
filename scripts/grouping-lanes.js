@@ -106,6 +106,7 @@ function makeLane(state, { groupCount, cycles = 1, linked = null, color = null, 
     };
     // Derived values read lane.groupCount/cycles live.
     lane.count = () => lane.groupCount * lane.cycles;
+    lane.displayVoiceNumber = () => (_deps?.lanes.grouping.indexOf(lane) ?? -1) + 1;
     lane.stepsPerCycle = () => lane.groupCount;
     lane.totalCycles = () => lane.cycles;
     lane.groupSize = () => state.mainTeeth / lane.groupCount;
@@ -504,7 +505,7 @@ function refreshLaneRowLabels(lane, index, total) {
         }
         const rail = firstLabel.closest('.lane-label-area');
         const instrument = rail.querySelector('.voice-instrument-select');
-        instrument.title = `${firstLabel.textContent} instrument`;
+        instrument.title = `${firstLabel.textContent} instrument: ${instrument.selectedOptions[0]?.textContent || 'instrument'}`;
         const audition = rail.querySelector('.voice-audition-btn');
         audition.title = `Play ${firstLabel.textContent} instrument`;
         audition.setAttribute('aria-label', audition.title);
@@ -526,6 +527,14 @@ function refreshLaneRowLabels(lane, index, total) {
             remove.setAttribute('aria-label', remove.title);
         }
     }
+    lane.container.querySelectorAll('[title], [aria-label]').forEach((el) => {
+        for (const attr of ['title', 'aria-label']) {
+            if (!el.hasAttribute(attr)) continue;
+            el.setAttribute(attr, el.getAttribute(attr).replace(/\b(voice) \d+/gi, (_, word) => `${word} ${index + 1}`));
+        }
+    });
+    const editorScope = lane.container.querySelector('.pulse-editor-voice-current');
+    if (editorScope) editorScope.textContent = `Voice ${index + 1}`;
     const voiceName = `Voice ${index + 1}`;
     const up = lane._reorderUpButton;
     if (up) {
