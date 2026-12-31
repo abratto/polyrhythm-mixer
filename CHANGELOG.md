@@ -1,4 +1,10 @@
 # Changelog
+## v1.49.0 — 2026-12-30
+
+### Added
+- **Recording count-in.** Choose Off, 1 bar, or 2 bars in Rec options. Tempo-synced clicks and a visual countdown lead into recording on a master-cycle boundary; hits played during the count-in are audible but not recorded.
+- **Count-in cancellation and tests.** Rec, Stop, or Pause cancels a pending count-in. Recording options and tempo are locked until it ends, with focused unit and browser regression coverage.
+
 ## v1.48.0 — 2026-12-30
 
 ### Added
