@@ -8,10 +8,49 @@ import {
     applyLiveTake,
     createLiveRecorder
 } from './live-record.js';
+import { planCountIn, scheduleCountInClicks } from './record-count-in.js';
 import {
     getFeelOffset, setFeelOffset, clampFeelOffset, remapFeelCellForDivision,
     pruneFeelCellForDivision, clearVoiceCellDetail, rotateCellHitMask, nudgeCellHits, nudgeAllCellHits
 } from './pulse-detail.js';
+
+{
+    const stopped = planCountIn({
+        now: 10.02, audioStartTime: 10, tempo: 120, lastScheduledQuarter: 0,
+        bars: 1, startAtBeginning: true
+    });
+    assert.deepEqual(stopped, { startTime: 10, endTime: 12, quarterDuration: 0.5, beats: 4 });
+    const running = planCountIn({
+        now: 11.6, audioStartTime: 10, tempo: 120, lastScheduledQuarter: 4,
+        bars: 2, startAtBeginning: false
+    });
+    assert.deepEqual(running, { startTime: 14, endTime: 18, quarterDuration: 0.5, beats: 8 });
+
+    const oscillators = [];
+    const makeGain = () => ({
+        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {}, disconnect() {}
+    });
+    const ctx = {
+        currentTime: 10.02, destination: {},
+        createGain: makeGain,
+        createOscillator() {
+            const oscillator = {
+                frequency: { setValueAtTime() {} }, starts: [], stops: [],
+                connect() {}, disconnect() {},
+                start(time) { this.starts.push(time); },
+                stop(time) { this.stops.push(time); }
+            };
+            oscillators.push(oscillator);
+            return oscillator;
+        }
+    };
+    const clicks = scheduleCountInClicks(ctx, stopped, 1);
+    assert.deepEqual(oscillators.map(oscillator => oscillator.starts[0]), [10.045, 10.5, 11, 11.5]);
+    clicks.cancel();
+    assert.ok(oscillators.every(oscillator => oscillator.stops.at(-1) === ctx.currentTime),
+        'Cancelling the count-in must stop every scheduled click.');
+}
 
 // Voice-cell snapping (nearest group cell).
 assert.deepEqual(

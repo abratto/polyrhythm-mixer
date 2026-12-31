@@ -39,7 +39,7 @@
                     </section>
                     <section class="help-topic">
                         <h3>Record a live performance</h3>
-                        <p>Press <strong>Rec</strong> beside Live Keys to start playback and capture what you play with keys or touch pads into each voice's pattern. Multi-cycle voices record across their phrase cycles in timeline order (any pinned cycle view returns to AUTO when recording starts). In Rec options, <strong>Record Snap</strong> sets the nominal grid — voice cells, cell halves (÷2), triplets (÷3), or quarters (÷4) — while <strong>Record Timing</strong> keeps hits exactly on that grid (<strong>Quantize</strong>) or stores each hit's early/late micro-timing offset as a fraction of its cell (<strong>Preserve feel</strong>). Feel offsets scale with tempo and play back with the pattern; dotted steps mark them, and hovering shows how early or late the hit is. <strong>Record Mode</strong> chooses <strong>Overdub</strong> (keep existing hits) or <strong>Replace touched voices</strong> (clear those voices' target cycle first). Press <strong>Rec</strong> again to apply the take and keep playing, or transport Stop/Pause to apply and stop.</p>
+                        <p>Press <strong>Rec</strong> beside Live Keys to start playback and capture what you play with keys or touch pads into each voice's pattern. In Rec options, <strong>Count-in</strong> can provide one or two bars of clicks and a visual countdown before recording begins; it is off by default. If the rhythm is already playing, the countdown waits for the next available master-cycle boundary. Hits during the countdown are audible but not recorded; Rec, Stop, or Pause cancels it. Tempo and recording settings are locked until the countdown ends. Multi-cycle voices record across their phrase cycles in timeline order (any pinned cycle view returns to AUTO when recording starts). <strong>Record Snap</strong> sets the nominal grid — voice cells, cell halves (÷2), triplets (÷3), or quarters (÷4) — while <strong>Record Timing</strong> keeps hits exactly on that grid (<strong>Quantize</strong>) or stores each hit's early/late micro-timing offset as a fraction of its cell (<strong>Preserve feel</strong>). Feel offsets scale with tempo and play back with the pattern; dotted steps mark them, and hovering shows how early or late the hit is. <strong>Record Mode</strong> chooses <strong>Overdub</strong> (keep existing hits) or <strong>Replace touched voices</strong> (clear those voices' target cycle first). Press <strong>Rec</strong> again to apply the take and keep playing, or transport Stop/Pause to apply and stop.</p>
                     </section>
                     <section class="help-topic">
                         <h3>Add another voice</h3>
@@ -125,6 +125,14 @@
                     <div class="record-options-panel">
                         <strong>Recording settings</strong>
                         <span id="recordSummary" class="record-summary" aria-live="polite"></span>
+                        <label class="theme-picker record-option-picker">
+                            <span class="theme-select-label">Count-in</span>
+                            <select id="recordCountIn" class="theme-select" aria-label="Recording count-in">
+                                <option value="0" selected>Off</option>
+                                <option value="1">1 bar</option>
+                                <option value="2">2 bars</option>
+                            </select>
+                        </label>
                         <label class="theme-picker record-option-picker">
                             <span class="theme-select-label">Record Snap</span>
                             <select id="recordQuantize" class="theme-select" aria-label="Recording snap grid">

@@ -29,6 +29,7 @@ import { wireGridScrollSync } from './scroll-sync.js';
 import { initLiveKeyboard } from './live-play.js';
 import { createLiveRecorder } from './live-record.js';
 import { createPatternHistory } from './pattern-history.js';
+import { planCountIn, scheduleCountInClicks } from './record-count-in.js';
 
 const STARTING_MIXER_STATE = {
     A: 6,
@@ -106,6 +107,8 @@ setMixChannels(channels);
 let liveKeyboard = null;
 let liveRecorder = null;
 let recordingStartPromise = null;
+let recordingStartGeneration = 0;
+let recordingCountdown = null;
 let patternHistory = null;
 
 // Keep lane visuals in sync with mixer mute/solo state. Each lane voice holds
@@ -231,6 +234,7 @@ function _syncAudioAndVisualState() {
  * rebuilds lane buttons, and resets the animation angle to zero.
  */
 function rebuildSystem(resetWheels = false) {
+    cancelPendingRecording();
     patternHistory?.clear();
     if (liveRecorder?.recording) {
         liveRecorder.cancel();
@@ -302,6 +306,7 @@ function resetLaneVoicesToSingle(lane) {
 }
 
 function resetMixerToStartingState() {
+    cancelPendingRecording();
     patternHistory?.clear();
     if (liveRecorder?.recording) {
         liveRecorder.cancel();
@@ -419,6 +424,8 @@ function syncPlayButton() {
 
 /** Play/Pause toggle. If audio isn't unlocked yet, the first click does that too. */
 async function handlePlayPause() {
+    advanceCountIn();
+    cancelPendingRecording();
     if (liveRecorder?.recording) finishRecording();
     if (!state.audioEnabled) {
         await toggleAudio(state, ui);
@@ -453,6 +460,8 @@ async function handlePlayPause() {
 
 /** Stop: halt the groove and return the playhead to the start of the pattern. */
 function handleStop() {
+    advanceCountIn();
+    cancelPendingRecording();
     if (liveRecorder?.recording) finishRecording();
     state.playing = false;
     state.transport = 'stopped';
@@ -504,6 +513,7 @@ let cachedGlobalVolume = Number.parseInt(ui.masterVolumeSlider.value, 10) / 100;
 const getGlobalVolume = () => state.audioEnabled ? cachedGlobalVolume : 0;
 ui.masterVolumeSlider.addEventListener('input', () => {
     cachedGlobalVolume = Number.parseInt(ui.masterVolumeSlider.value, 10) / 100;
+    recordingCountdown?.clicks.setVolume(getGlobalVolume());
 });
 
 let immediateAudioPromise = null;
@@ -561,24 +571,28 @@ function getLiveVoiceTargets() {
 /** Keeps Record button, body state, and record-setting selects in sync. */
 function syncRecordUi() {
     const recording = !!liveRecorder?.recording;
+    const counting = !!recordingCountdown;
     document.body.classList.toggle('live-recording', recording);
     if (ui.recordBtn) {
-        ui.recordBtn.classList.toggle('active', recording);
-        ui.recordBtn.setAttribute('aria-pressed', String(recording));
+        ui.recordBtn.classList.toggle('active', recording || counting);
+        ui.recordBtn.setAttribute('aria-pressed', String(recording || counting));
         const label = ui.recordBtn.querySelector('.record-label');
-        if (label) label.textContent = recording ? 'Stop' : 'Rec';
-        ui.recordBtn.setAttribute('aria-label', recording ? 'Stop recording' : 'Start recording');
-        ui.recordBtn.title = recording
+        if (label) label.textContent = counting ? recordingCountdown.label : (recording ? 'Stop' : 'Rec');
+        ui.recordBtn.setAttribute('aria-label', counting
+            ? `Count-in: ${recordingCountdown.label}; press to cancel`
+            : (recording ? 'Stop recording' : 'Start recording'));
+        ui.recordBtn.title = counting ? 'Count-in in progress — click to cancel' : recording
             ? 'Stop recording and apply the take'
             : 'Record live keys and pads into the voice cycles';
     }
-    if (ui.recordQuantize) ui.recordQuantize.disabled = recording;
-    if (ui.recordMode) ui.recordMode.disabled = recording;
-    if (ui.recordTiming) ui.recordTiming.disabled = recording;
+    for (const select of [ui.recordCountIn, ui.recordQuantize, ui.recordMode, ui.recordTiming]) {
+        if (select) select.disabled = recording || counting;
+    }
+    ui.tempoSlider.disabled = counting;
     patternHistory?.setSuspended(recording);
     const summary = document.getElementById('recordSummary');
     if (summary) {
-        summary.textContent = [ui.recordMode, ui.recordTiming, ui.recordQuantize]
+        summary.textContent = [ui.recordMode, ui.recordTiming, ui.recordQuantize, ui.recordCountIn]
             .map(select => select.selectedOptions[0].textContent).join(' · ');
         document.getElementById('recordSummaryInline').textContent = `: ${summary.textContent}`;
         const toggle = document.querySelector('.record-options summary');
@@ -588,13 +602,14 @@ function syncRecordUi() {
 }
 
 /** Ensures audio and playback are running before a live take begins. */
-async function ensureTransportForRecording() {
+async function ensureTransportForRecording(isCurrent) {
     await ensureAudioForImmediatePlay();
-    if (!state.audioEnabled || !state.audioCtx) return;
+    if (!isCurrent() || !state.audioEnabled || !state.audioCtx) return;
     if (!state.playing) {
+        if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+        if (!isCurrent()) return;
         state.playing = true;
         state.transport = 'playing';
-        if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
         syncAudioStartTime(state);
         startAudioScheduler(state, lanes, channels, getGlobalVolume);
         syncPlayButton();
@@ -607,9 +622,6 @@ function finishRecording({ apply = true } = {}) {
     if (!apply) {
         liveRecorder.cancel();
         syncRecordUi();
-        [ui.recordMode, ui.recordTiming, ui.recordQuantize].forEach(select => {
-            select.addEventListener('change', syncRecordUi);
-        });
         return null;
     }
     const before = patternHistory?.capture();
@@ -620,33 +632,88 @@ function finishRecording({ apply = true } = {}) {
     return summary;
 }
 
+function beginRecording() {
+    for (const lane of lanes.grouping) {
+        if ((lane.cycles || 1) > 1 && state.followPlayhead[lane.cycleKey] === false) {
+            state.followPlayhead[lane.cycleKey] = true;
+            updateVoiceStepsForCycle(lane, state);
+        }
+    }
+    liveRecorder.start({
+        quantize: ui.recordQuantize?.value,
+        mode: ui.recordMode?.value,
+        timing: ui.recordTiming?.value
+    });
+    syncRecordUi();
+}
+
+function cancelPendingRecording() {
+    recordingStartGeneration++;
+    if (!recordingCountdown) return;
+    clearTimeout(recordingCountdown.timer);
+    recordingCountdown.clicks.cancel();
+    recordingCountdown = null;
+    state.recordCountIn = null;
+    syncRecordUi();
+}
+
+function advanceCountIn() {
+    if (!recordingCountdown || !state.audioCtx) return;
+    const { plan } = recordingCountdown;
+    const now = state.audioCtx.currentTime;
+    if (now >= plan.endTime) {
+        clearTimeout(recordingCountdown.timer);
+        recordingCountdown = null;
+        state.recordCountIn = null;
+        beginRecording();
+        return;
+    }
+    const label = now < plan.startTime ? 'Wait' :
+        String(Math.max(1, Math.ceil((plan.endTime - now) / plan.quarterDuration)));
+    if (recordingCountdown.label !== label) {
+        recordingCountdown.label = label;
+        syncRecordUi();
+    }
+}
+
+function updateCountIn() {
+    advanceCountIn();
+    if (recordingCountdown) recordingCountdown.timer = setTimeout(updateCountIn, 40);
+}
+
 async function toggleRecording() {
-    if (recordingStartPromise) {
-        await recordingStartPromise;
+    if (recordingCountdown || recordingStartPromise) {
+        cancelPendingRecording();
         return;
     }
     if (liveRecorder?.recording) {
         finishRecording();
         return;
     }
+    const generation = ++recordingStartGeneration;
+    const bars = Number(ui.recordCountIn.value);
+    const startAtBeginning = !state.playing && state.transport === 'stopped';
     recordingStartPromise = (async () => {
         if (liveKeyboard && !liveKeyboard.enabled) liveKeyboard.setEnabled(true);
-        await ensureTransportForRecording();
-        if (!state.audioEnabled || !state.audioCtx) return;
-        // Recording spans phrase cycles by timeline position, so unpin any
-        // multi-cycle lane that was pinned for viewing before the take.
-        for (const lane of lanes.grouping) {
-            if ((lane.cycles || 1) > 1 && state.followPlayhead[lane.cycleKey] === false) {
-                state.followPlayhead[lane.cycleKey] = true;
-                updateVoiceStepsForCycle(lane, state);
-            }
+        await ensureTransportForRecording(() => generation === recordingStartGeneration);
+        if (generation !== recordingStartGeneration || !state.audioEnabled || !state.audioCtx) return;
+        if (!bars) {
+            beginRecording();
+            return;
         }
-        liveRecorder.start({
-            quantize: ui.recordQuantize?.value,
-            mode: ui.recordMode?.value,
-            timing: ui.recordTiming?.value
+        const plan = planCountIn({
+            now: state.audioCtx.currentTime,
+            audioStartTime: state.audioStartTime,
+            tempo: state.tempo,
+            lastScheduledQuarter: state.lastScheduledQuarter,
+            bars,
+            startAtBeginning
         });
+        const clicks = scheduleCountInClicks(state.audioCtx, plan, getGlobalVolume());
+        recordingCountdown = { plan, clicks, label: 'Wait', timer: null };
+        state.recordCountIn = plan;
         syncRecordUi();
+        updateCountIn();
     })();
     try {
         await recordingStartPromise;
@@ -657,6 +724,7 @@ async function toggleRecording() {
 
 /** Trigger used by both computer keys and touch pads, with optional capture. */
 function triggerLiveTarget(channel, target) {
+    advanceCountIn();
     if (liveRecorder?.recording && target && state.audioCtx) {
         liveRecorder.recordHit(target, state.audioCtx.currentTime);
     }
@@ -674,15 +742,27 @@ liveKeyboard = initLiveKeyboard({
     getTargets: getLiveVoiceTargets,
     onTrigger: (channel, target) => triggerLiveTarget(channel, target),
     onToggle: (enabled) => {
-        if (!enabled && liveRecorder?.recording) finishRecording();
+        if (!enabled) {
+            advanceCountIn();
+            cancelPendingRecording();
+            if (liveRecorder?.recording) finishRecording();
+        }
     }
 });
 syncRecordUi();
+[ui.recordCountIn, ui.recordMode, ui.recordTiming, ui.recordQuantize].forEach(select => {
+    select.addEventListener('change', syncRecordUi);
+});
 
 // Phase 4b: Wire transport (Play/Pause + Stop) — separate from audio unlock
 if (ui.playBtn) ui.playBtn.addEventListener('click', handlePlayPause);
 if (ui.stopBtn) ui.stopBtn.addEventListener('click', handleStop);
-if (ui.recordBtn) ui.recordBtn.addEventListener('click', () => { toggleRecording(); });
+if (ui.recordBtn) ui.recordBtn.addEventListener('click', () => {
+    toggleRecording().catch(error => {
+        cancelPendingRecording();
+        console.error('Could not start recording:', error);
+    });
+});
 syncPlayButton();
 
 // Phase 4: Initialize voice channels
@@ -709,6 +789,7 @@ wireControls({
     resetMixerToStartingState,
     toggleAudio: async () => {
         await toggleAudio(state, ui);
+        recordingCountdown?.clicks.setVolume(getGlobalVolume());
         // Enable/Disable Audio is an output mute: keep the groove running,
         // just feed 0 global volume when disabled. Start the scheduler only
         // if we're actually playing (otherwise paused stays paused).
@@ -722,6 +803,7 @@ wireControls({
     onConfirmSaveRhythm: () => saveCurrentRhythm(shareDeps),
     onCloseSaveRhythm: () => closeSaveRhythmModal(ui),
     onOpenSavedRhythms: () => openSavedRhythmsModal(ui, shareDeps, () => {
+        cancelPendingRecording();
         patternHistory?.clear();
         if (liveRecorder?.recording) {
             liveRecorder.cancel();

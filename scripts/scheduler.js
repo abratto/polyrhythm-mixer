@@ -250,7 +250,11 @@ export function startAudioScheduler(state, lanes, channels, globalVolumeSource) 
 
         for (let q = state.lastScheduledQuarter + 1; q <= targetQuarter; q++) {
             const hitTime = state.audioStartTime + q * quarterDuration;
-            if (channels.driver) playSingleChannel(state, channels.driver, globalVolume, hitTime);
+            const countIn = state.recordCountIn;
+            if (channels.driver && !(countIn && hitTime >= countIn.startTime - 0.000001 &&
+                hitTime < countIn.endTime - 0.000001)) {
+                playSingleChannel(state, channels.driver, globalVolume, hitTime);
+            }
         }
         state.lastScheduledQuarter = Math.max(state.lastScheduledQuarter, targetQuarter);
 

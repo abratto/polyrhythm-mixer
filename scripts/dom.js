@@ -50,6 +50,7 @@ export function getDomRefs() {
         stopBtn: document.getElementById('stopBtn'),
         liveKeysBtn: document.getElementById('liveKeysBtn'),
         recordBtn: document.getElementById('recordBtn'),
+        recordCountIn: document.getElementById('recordCountIn'),
         recordQuantize: document.getElementById('recordQuantize'),
         recordMode: document.getElementById('recordMode'),
         recordTiming: document.getElementById('recordTiming'),

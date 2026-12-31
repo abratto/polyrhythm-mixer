@@ -391,6 +391,50 @@ async function run() {
             }
         }
         await page.setViewportSize({ width: 1280, height: 720 });
+        await page.locator('#stopBtn').click();
+        await setRange('#tempoSlider', 180);
+        const countdownRow = page.locator('#groupingLanesContainer .grouping-lane-row').first();
+        await countdownRow.locator('.rail-toggle-btn').click();
+        await countdownRow.locator('.compact-clear-btn').click();
+        await countdownRow.locator('.rail-toggle-btn').click();
+        await page.locator('.record-options summary').click();
+        await page.locator('#recordCountIn').selectOption('1');
+        await page.locator('.record-options summary').click();
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.querySelector('#recordBtn')?.getAttribute('aria-label')?.startsWith('Count-in:'));
+        assert(await page.locator('#tempoSlider').isDisabled() && await page.locator('#recordCountIn').isDisabled(),
+            'Count-in should lock its settings and tempo while its audio-clock schedule is active.');
+        await page.keyboard.press('1');
+        await page.waitForFunction(() => document.querySelector('#recordBtn')?.getAttribute('aria-label') === 'Stop recording');
+        await page.locator('#recordBtn').click();
+        assert(await countdownRow.locator('.step-btn.active').count() === 0,
+            'Hits played during count-in should not be recorded.');
+        await page.locator('#stopBtn').click();
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.querySelector('#recordBtn')?.getAttribute('aria-label') === 'Stop recording');
+        await page.keyboard.press('1');
+        await page.locator('#recordBtn').click();
+        assert(await countdownRow.locator('.step-btn.active').count() === 1,
+            'Hits after the count-in should be recorded.');
+        await page.locator('#stopBtn').click();
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.querySelector('#recordBtn')?.getAttribute('aria-label')?.startsWith('Count-in:'));
+        await page.locator('#recordBtn').click();
+        assert(await page.locator('#recordBtn').getAttribute('aria-label') === 'Start recording' &&
+            await page.locator('#tempoSlider').isEnabled(),
+            'Rec should cancel the count-in without starting a take.');
+        await page.waitForTimeout(1500);
+        assert(await page.locator('#recordBtn').getAttribute('aria-label') === 'Start recording',
+            'A cancelled count-in must not start recording later.');
+        await page.locator('#stopBtn').click();
+        await page.locator('#recordBtn').click();
+        await page.waitForFunction(() => document.querySelector('#recordBtn')?.getAttribute('aria-label')?.startsWith('Count-in:'));
+        await page.locator('#stopBtn').click();
+        assert(await page.locator('#recordBtn').getAttribute('aria-label') === 'Start recording' &&
+            await page.locator('#playBtn').textContent() === 'Play',
+            'Stop should cancel the count-in and stop the transport.');
+        await page.goto(`${BASE_URL}/?cache-bust=regression-after-count-in-${Date.now()}`, { waitUntil: 'networkidle' });
+        await waitForApp();
 
         // Auditioning should use the current instrument without changing the pattern or transport.
         await page.locator('#stopBtn').click();
